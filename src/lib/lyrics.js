@@ -76,17 +76,15 @@ export function looksTimed(text) {
   return LRC_TIME.test(String(text || ''));
 }
 
-// `{ text, lines, fromLrc }`, `lines` empty unless the lyric is timed. A file may carry several
-// lyrics (languages, USLT next to SYLT), and a .lrc next to it is asked before them all:
-// the first timed one wins, else the first with words. `fromLrc` says the .lrc won.
+// `{ text, lines, fromLrc }`, empty unless the lyric is timed: untimed lyrics are not shown at
+// all, by the owner's choice. A file may carry several lyrics (languages, USLT next to SYLT), and
+// a .lrc next to it is asked before them all: the first timed one wins. `fromLrc` says the .lrc won.
 export function extractLyrics(common, sidecar = '') {
   const lrc = sidecar ? { text: sidecar } : null;
   const tags = [
     ...(lrc ? [lrc] : []),
     ...(Array.isArray(common && common.lyrics) ? common.lyrics : []),
   ];
-  let text = '';
-  let textFromLrc = false;
 
   for (const tag of tags) {
     if (!tag) continue;
@@ -116,12 +114,7 @@ export function extractLyrics(common, sidecar = '') {
         return { text: lines.map((line) => line.text).join('\n').trim(), lines, fromLrc: tag === lrc };
       }
     }
-
-    if (!text) {
-      text = repairUntimed(raw);
-      textFromLrc = tag === lrc;
-    }
   }
 
-  return { text, lines: [], fromLrc: textFromLrc };
+  return { text: '', lines: [], fromLrc: false };
 }

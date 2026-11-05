@@ -770,6 +770,12 @@ once('lyrics_from_lrc', () => {
   db.exec("UPDATE tracks SET lyrics_from_lrc = 1 WHERE lyrics_src <> '' AND lyrics <> ''");
 });
 
+// Untimed lyrics are no longer shown (see extractLyrics). A scan skips an unchanged file, so the
+// rows already read are emptied here; from_lrc goes too, or an empty row would ask to be judged.
+once('drop_untimed_lyrics', () => {
+  db.exec("UPDATE tracks SET lyrics = '', lyrics_from_lrc = 0 WHERE lyrics_sync = '' AND lyrics <> ''");
+});
+
 // Rebuilds audiobooks for the key (title, author_id, kind): moving a title between roots has
 // both rows alive until the prune. Not in once(): PRAGMA foreign_keys is a no-op inside a
 // transaction, and with it on DROP TABLE would SET NULL every tracks.audiobook_id. Ids are kept.

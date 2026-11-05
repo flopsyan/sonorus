@@ -1,14 +1,13 @@
-// Fetches lyrics from LRCLIB for every song Sonorus has none for, and writes each as
-// `<song>.lrc` next to its audio file. Runs outside the server, whose music mount stays
-// read-only. An existing .lrc is never overwritten.
+// Fetches timed lyrics from LRCLIB for every song Sonorus has none for, and writes each as
+// `<song>.lrc` next to its audio file. Untimed text is not written: Sonorus does not show it.
+// Runs outside the server, whose music mount stays read-only. An existing .lrc is never overwritten.
 //
 //   node tools/fetch-lyrics.js --db <copy of sonorus.sqlite> --music <music folder>
-//     [--out <folder>] [--report <file.tsv>] [--limit <n>] [--paths <file>] [--untimed]
+//     [--out <folder>] [--report <file.tsv>] [--limit <n>] [--paths <file>]
 //
 // --db wants a copy: SQLite in WAL mode cannot be shared with the server across hosts.
 // --out writes the files into another folder (same layout) instead of the library.
 // --paths only asks for the songs listed in the file, one path per line as in the report.
-// --untimed asks for the songs whose lyrics have no timestamps, and keeps only timed hits.
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
@@ -35,7 +34,7 @@ function options(argv) {
       i++;
     }
   }
-  if (!opts.db || !opts.music) throw new Error('Usage: fetch-lyrics.js --db <file> --music <folder> [--out <folder>] [--report <file>] [--limit <n>] [--paths <file>] [--untimed]');
+  if (!opts.db || !opts.music) throw new Error('Usage: fetch-lyrics.js --db <file> --music <folder> [--out <folder>] [--report <file>] [--limit <n>] [--paths <file>]');
   return opts;
 }
 
@@ -88,7 +87,7 @@ function timedFor(record, song) {
   return lines.length > 0 && !(song.duration > 0 && lines[lines.length - 1].time > song.duration + 1);
 }
 
-// Sonorus shows untimed text as it is, so header tags would show up as words.
+// Header tags are not words: a record holding only those is a placeholder, not lyrics.
 function textOf(record) {
   const lines = String((record && record.plainLyrics) || '').split(/\r?\n/).filter((line) => !TAG.test(line));
   return lines.some(isWords) ? lines.join('\n').trim() : '';
@@ -138,7 +137,6 @@ async function main() {
   const outDir = path.resolve(opts.out || opts.music);
 
   const only = opts.paths ? new Set(fs.readFileSync(opts.paths, 'utf8').split('\n').filter(Boolean)) : null;
-  const which = opts.untimed ? "t.lyrics <> '' AND t.lyrics_sync = ''" : "t.lyrics = ''";
 
   const db = new Database(opts.db, { readonly: true, fileMustExist: true });
   const songs = db
@@ -148,7 +146,7 @@ async function main() {
          FROM tracks t
          LEFT JOIN artists ar ON ar.id = t.artist_id
          LEFT JOIN albums al ON al.id = t.album_id
-        WHERE ${which} AND t.missing_at = '' AND t.podcast_id IS NULL AND t.audiobook_id IS NULL
+        WHERE t.lyrics = '' AND t.missing_at = '' AND t.podcast_id IS NULL AND t.audiobook_id IS NULL
         ORDER BY t.path`
     )
     .all()
@@ -175,9 +173,8 @@ async function main() {
         hit = await lookup(song);
         const found = verdict(hit, song);
         kind = found.kind;
-        // Plain text is no gain over the untimed lyrics the song already has.
-        if (opts.untimed && kind === 'plain') kind = 'no-sync';
-        if (kind === 'synced' || kind === 'plain') {
+        if (kind === 'plain') kind = 'no-sync';
+        if (kind === 'synced') {
           fs.mkdirSync(path.dirname(target), { recursive: true });
           fs.writeFileSync(target, found.text.trimEnd() + '\n', { flag: 'wx' });
         }
