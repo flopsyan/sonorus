@@ -1,6 +1,7 @@
 // Ctrl+F narrows the list already on screen (the top-bar search asks the server instead).
 // Title hits rank first, a title word being almost always the one meant; each row keeps its
 // `data-play-index`, so playing from a narrowed list still starts the full list at that song.
+// A page without songs (Interpreten, Alben, Genres ...) narrows its cards the same way.
 
 import { icon } from './icons.js';
 import * as vlist from './vlist.js';
@@ -9,6 +10,7 @@ let bar = null;
 let input = null;
 let counter = null;
 let lists = [];
+let boxes = [];
 
 // Accent-blind and case-blind: "bjork" has to find "Björk", the way the
 // server's own search does.
@@ -34,14 +36,67 @@ function collect() {
     .filter((entry) => entry.rows.length);
 }
 
+// Cards are plain markup, not a vlist, so they are narrowed in the DOM. The home page's
+// shelves (`.row`) are previews of other pages and stay out.
+function collectCards() {
+  const content = document.getElementById('content');
+  return [...(content ? content.querySelectorAll('.grid:not(.row), .list-rows') : [])]
+    .map((box) => ({
+      box,
+      items: [...box.children]
+        .filter((el) => el.matches('.card, .list-row'))
+        .map((el) => ({
+          el,
+          // Favourites stand on the page twice; the counter counts each one once.
+          key: el.getAttribute('href') || el,
+          title: fold((el.querySelector('.card-title, .list-title')?.textContent || '').trim()),
+          extra: fold(el.dataset.find || ''),
+        })),
+    }))
+    .filter((entry) => entry.items.length);
+}
+
 function restore(entry) {
   if (entry.list.order) entry.list.setOrder(null);
+}
+
+function restoreCards(entry) {
+  for (const item of entry.items) item.el.hidden = false;
+  entry.box.append(...entry.items.map((item) => item.el));
+  const section = entry.box.closest('.section');
+  if (section) section.hidden = false;
+}
+
+function applyCards(words) {
+  const shown = new Set();
+  const total = new Set();
+  for (const entry of boxes) {
+    entry.items.forEach((item) => total.add(item.key));
+    if (!words.length) {
+      restoreCards(entry);
+      continue;
+    }
+    const hits = (hay) => words.every((w) => hay.includes(w));
+    const groups = [[], [], []];
+    for (const item of entry.items) {
+      const rank = hits(item.title) ? 0 : hits(item.extra) ? 1 : hits(`${item.title} ${item.extra}`) ? 2 : -1;
+      item.el.hidden = rank < 0;
+      if (rank >= 0) groups[rank].push(item);
+    }
+    const matched = groups.flat();
+    entry.box.prepend(...matched.map((item) => item.el));
+    matched.forEach((item) => shown.add(item.key));
+    const section = entry.box.closest('.section');
+    if (section) section.hidden = !matched.length;
+  }
+  return { shown: words.length ? shown.size : total.size, total: total.size };
 }
 
 function apply(query) {
   const words = fold(query.trim()).split(/\s+/).filter(Boolean);
   let shown = 0;
   let total = 0;
+  if (boxes.length) ({ shown, total } = applyCards(words));
 
   for (const entry of lists) {
     total += entry.rows.length;
@@ -108,9 +163,11 @@ export function open() {
     return true;
   }
   const found = collect();
-  if (!found.length) return false;
+  const cards = found.length ? [] : collectCards();
+  if (!found.length && !cards.length) return false;
   if (!bar) build();
   lists = found;
+  boxes = cards;
   bar.classList.add('is-on');
   input.focus();
   input.select();
@@ -121,7 +178,9 @@ export function open() {
 export function close() {
   if (!bar || !bar.classList.contains('is-on')) return;
   lists.forEach(restore);
+  boxes.forEach(restoreCards);
   lists = [];
+  boxes = [];
   bar.classList.remove('is-on');
   input.value = '';
   counter.textContent = '';
@@ -134,6 +193,7 @@ export function close() {
 export function reset() {
   if (!bar) return;
   lists = [];
+  boxes = [];
   bar.classList.remove('is-on');
   input.value = '';
   counter.textContent = '';

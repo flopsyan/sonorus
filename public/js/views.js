@@ -535,6 +535,7 @@ export async function albums(params, ctx) {
                 cover: a.cover,
                 title: a.title,
                 sub: a.year ? `${a.artist} · ${a.year}` : a.artist,
+                find: a.artist,
                 meta: fmt.plural(a.trackCount, 'Song', 'Songs'),
                 playAction: `data-play-album="${a.id}"`,
                 favorite: a.favorite,
@@ -785,6 +786,7 @@ const bookItem = (b, words = SPOKEN[b.kind] || SPOKEN.book) => ({
   cover: b.cover,
   title: b.title,
   sub: bookSub(b),
+  find: b.author,
   meta: fmt.durationRack(b.duration),
 });
 
@@ -961,6 +963,7 @@ const ebookItem = (b) => ({
   cover: b.cover,
   title: b.title,
   sub: ebookSub(b),
+  find: b.author,
   meta: b.year ? String(b.year) : '',
   portrait: true,
 });

@@ -1765,7 +1765,7 @@ button.lyric-line:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 /* A row is a grid, and a class beats the attribute - so the plain `hidden` the
    filter sets would do nothing at all without this. */
-.track-row[hidden] { display: none; }
+.track-row[hidden], .card[hidden], .list-row[hidden] { display: none; }
 @media (max-width: 720px) {
   .find-bar { left: 12px; right: 12px; top: 10px; }
   .find-input { width: auto; flex: 1; min-width: 0; }

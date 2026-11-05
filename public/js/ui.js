@@ -259,13 +259,14 @@ export function paintProgress(root) {
 // `rating` is ready-made markup because only the caller knows what is rated; it must be the
 // read-only widget, as a control inside the link eats its click. `portrait` is for book
 // covers, whose title at the top a square tile would crop off.
+// `find` is what Ctrl+F matches besides the title (an album's artist); the sub line is often a count.
 export function card({
-  href, cover, covers, title, sub, round = false, portrait = false, playAction, rating = '',
+  href, cover, covers, title, sub, round = false, portrait = false, playAction, rating = '', find = '',
 }) {
   const cls = `card${round ? ' round' : ''}${portrait ? ' portrait' : ''}`;
   // A single under "Various" has no page to open, so its whole card plays instead.
   const tag = href ? 'a' : 'div';
-  return `<${tag} class="${cls}" ${href ? `href="${esc(href)}" data-link` : playAction}>
+  return `<${tag} class="${cls}" ${href ? `href="${esc(href)}" data-link` : playAction}${find ? ` data-find="${esc(find)}"` : ''}>
       <span class="card-art">
         ${covers?.length ? coverMosaic(covers, title) : art(cover, title)}
         ${playAction ? `<button type="button" class="card-play" ${playAction} aria-label="${esc(title)} abspielen">${icon('play', 17)}</button>` : ''}
@@ -278,8 +279,8 @@ export function card({
 
 // `card` as a row, built to a track row's height so a list of albums reads like a list of
 // songs. `meta` is the count on the right.
-export function listRow({ href, cover, covers, title, sub, meta, round = false, playAction, rating = '' }) {
-  return `<a class="list-row" href="${esc(href)}" data-link>
+export function listRow({ href, cover, covers, title, sub, meta, round = false, playAction, rating = '', find = '' }) {
+  return `<a class="list-row" href="${esc(href)}" data-link${find ? ` data-find="${esc(find)}"` : ''}>
       <span class="list-art${round ? ' round' : ''}">${covers?.length ? coverMosaic(covers, title) : art(cover, title)}</span>
       <span class="list-text">
         <span class="list-title" data-clip>${esc(title)}</span>
