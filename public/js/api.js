@@ -208,7 +208,8 @@ export const api = {
   extendPlaylist: (id) => request('POST', `/api/playlists/${id}/extend`),
   updatePlaylist: (id, patch) => request('PATCH', `/api/playlists/${id}`, patch),
   deletePlaylist: (id) => request('DELETE', `/api/playlists/${id}`),
-  addToPlaylist: (id, trackIds) => request('POST', `/api/playlists/${id}/tracks`, { trackIds }),
+  addToPlaylist: (id, trackIds, { checkDuplicates = false } = {}) =>
+    request('POST', `/api/playlists/${id}/tracks`, { trackIds, checkDuplicates }),
   removeFromPlaylist: (id, itemId) => request('DELETE', `/api/playlists/${id}/items/${itemId}`),
   reorderPlaylist: (id, itemIds) => request('PUT', `/api/playlists/${id}/order`, { itemIds }),
   // The sidebar order of one container: a folder, or the top level (null).

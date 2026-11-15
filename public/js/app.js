@@ -1449,9 +1449,23 @@ function addToPlaylistDialog(trackIds, { create = true } = {}) {
       root.querySelectorAll('[data-playlist]').forEach((b) =>
         b.addEventListener('click', async () => {
           const id = Number(b.dataset.playlist);
+          const name = all.find((p) => p.id === id)?.name || '';
           closeModal();
           try {
-            const res = await api.addToPlaylist(id, trackIds);
+            let res = await api.addToPlaylist(id, trackIds, { checkDuplicates: true });
+            if (res.duplicates?.length) {
+              const again = await confirmDialog({
+                title: 'Schon in der Playlist',
+                message:
+                  trackIds.length === 1
+                    ? `Der Song ist schon in „${name}".`
+                    : `${fmt.plural(res.duplicates.length, 'Song', 'Songs')} davon ${res.duplicates.length === 1 ? 'ist' : 'sind'} schon in „${name}".`,
+                confirmLabel: 'Nochmal hinzufügen',
+                danger: false,
+              });
+              if (!again) return;
+              res = await api.addToPlaylist(id, trackIds);
+            }
             toast(`${fmt.plural(res.added, 'Song', 'Songs')} hinzugefügt.`);
             await refreshShell();
             if (window.location.pathname === `/playlists/${id}`) render();

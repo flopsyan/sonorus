@@ -303,16 +303,25 @@ const nextPosition = db.prepare(
 const insertItem = db.prepare(
   'INSERT INTO playlist_items (playlist_id, track_id, position) VALUES (?, ?, ?)'
 );
+const itemTrackIds = db.prepare('SELECT track_id FROM playlist_items WHERE playlist_id = ?');
 const touchPlaylist = db.prepare(
   `UPDATE playlists SET updated_at = datetime('now') WHERE id = ?`
 );
 
 // Appends tracks to the end of a playlist. Ids that do not exist are skipped;
-// duplicates are allowed on purpose (a playlist may repeat a song).
-export const addTracks = db.transaction((userId, id, trackIds) => {
+// duplicates are allowed on purpose (a playlist may repeat a song). With
+// `checkDuplicates` nothing is added while one of them is already there, so the
+// client can ask first; clients that do not send it keep the old behaviour.
+export const addTracks = db.transaction((userId, id, trackIds, { checkDuplicates = false } = {}) => {
   const playlist = getPlaylist(userId, id);
   if (!playlist) return { error: 'not_found' };
   if (playlist.dynamic) return { error: 'dynamic_playlist' };
+
+  if (checkDuplicates) {
+    const present = new Set(itemTrackIds.all(id).map((r) => r.track_id));
+    const duplicates = [...new Set(trackIds.map(Number))].filter((t) => present.has(t));
+    if (duplicates.length) return { ok: true, added: 0, duplicates };
+  }
 
   let pos = nextPosition.get(id).pos;
   let added = 0;
@@ -327,7 +336,7 @@ export const addTracks = db.transaction((userId, id, trackIds) => {
     added += 1;
   }
   touchPlaylist.run(id);
-  return { ok: true, added };
+  return { ok: true, added, duplicates: [] };
 });
 
 export function removeItem(userId, id, itemId) {

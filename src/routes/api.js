@@ -686,9 +686,9 @@ router.delete('/playlists/:id', (req, res) => {
 
 router.post('/playlists/:id/tracks', (req, res) => {
   const ids = Array.isArray(req.body.trackIds) ? req.body.trackIds : [req.body.trackId];
-  const result = addTracks(req.user.id, id(req.params.id), ids);
+  const result = addTracks(req.user.id, id(req.params.id), ids, { checkDuplicates: !!req.body.checkDuplicates });
   if (result.error) return fail(res, result.error, 'playlist');
-  res.json({ ok: true, added: result.added, tree: playlistTree(req.user.id) });
+  res.json({ ok: true, added: result.added, duplicates: result.duplicates, tree: playlistTree(req.user.id) });
 });
 
 router.delete('/playlists/:id/items/:itemId', (req, res) => {
