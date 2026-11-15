@@ -314,6 +314,25 @@ export function setOverlayHooks(hooks) {
 // half the screen the moment something is focused.
 const isTouch = () => window.matchMedia('(hover: none)').matches;
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// Tab and Shift+Tab wrap around inside an open overlay instead of walking out to the
+// page behind it. Returns the function that lets go again.
+function trapFocus(root) {
+  const onKey = (e) => {
+    if (e.key !== 'Tab') return;
+    const items = [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length);
+    e.preventDefault();
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement);
+    const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i === -1 || i === items.length - 1 ? 0 : i + 1);
+    items[next].focus();
+  };
+  document.addEventListener('keydown', onKey);
+  return () => document.removeEventListener('keydown', onKey);
+}
+
 export function toast(message, kind = '') {
   const root = document.getElementById('toasts');
   const el = document.createElement('div');
@@ -332,10 +351,12 @@ export function lightbox(src, label) {
     <button type="button" class="icon-btn lightbox-close" aria-label="Schließen">${icon('x', 20)}</button>`;
   document.body.appendChild(wrap);
 
+  const release = trapFocus(wrap);
   const close = () => {
     if (!wrap.isConnected) return;
     wrap.remove();
     document.removeEventListener('keydown', onKey);
+    release();
     overlayHooks.drop('lightbox');
   };
   const onKey = (e) => {
@@ -356,9 +377,10 @@ let closeModalFn = null;
 export function modal({ title, body, footer = '', wide = false, autofocus, onOpen }) {
   closeModal();
 
+  const opener = document.activeElement;
   const root = document.getElementById('modal-root');
   root.innerHTML = `<div class="modal-backdrop">
-      <div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1">
         <div class="modal-head">
           <h2>${esc(title)}</h2>
           <button type="button" class="icon-btn" data-close aria-label="Schließen">${icon('x', 18)}</button>
@@ -378,11 +400,14 @@ export function modal({ title, body, footer = '', wide = false, autofocus, onOpe
     if (e.key === 'Escape') closeModal();
   };
   document.addEventListener('keydown', onKey);
+  const release = trapFocus(root);
   closeModalFn = () => {
     document.removeEventListener('keydown', onKey);
+    release();
     root.innerHTML = '';
     closeModalFn = null;
     overlayHooks.drop('modal');
+    if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
   };
   overlayHooks.push('modal', closeModal);
 
@@ -390,7 +415,9 @@ export function modal({ title, body, footer = '', wide = false, autofocus, onOpe
   const field = (autofocus === undefined ? !isTouch() : autofocus)
     ? root.querySelector('input:not([type=hidden]):not([type=file]):not([data-enhanced]), .select, textarea')
     : null;
-  if (field) field.focus();
+  // Without a field to start in, the dialog itself holds focus, so Enter or Space
+  // cannot fire the button that opened it again from behind the backdrop.
+  (field || root.querySelector('.modal')).focus({ preventScroll: true });
   if (onOpen) onOpen(root);
   return root;
 }

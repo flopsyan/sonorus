@@ -1719,6 +1719,7 @@ button.lyric-line:focus-visible { outline: 2px solid var(--accent); outline-offs
   border-radius: var(--radius); box-shadow: var(--shadow-lg);
 }
 .modal.wide { max-width: 660px; }
+.modal:focus { outline: none; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .modal-body { padding: 20px; }
 .modal-body > p:first-child { margin-top: 0; }
