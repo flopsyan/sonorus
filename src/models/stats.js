@@ -3,6 +3,9 @@
 // not plays started: a twenty-minute suite heard twice outweighs a short song heard five times.
 
 import db from '../db.js';
+// A cycle (library.js imports PLAY_COUNTED from here); safe while both sides only read the other
+// inside functions.
+import { ARTIST_COVER, mosaicCovers } from './library.js';
 
 // Rows from before the player reported its time have seconds = 0; the track length stands in,
 // since a counted play ran most of the way. Applied once, in the slicing below.
@@ -234,8 +237,7 @@ function topArtists(userId, range, period, limit) {
     .prepare(
       `${WITH_SLICES} SELECT ar.id, ar.name AS title, ${PLAYS} AS plays, ROUND(SUM(${SECONDS})) AS seconds,
               COUNT(DISTINCT t.id) AS tracks,
-              (SELECT al.cover FROM albums al
-                WHERE al.artist_id = ar.id AND al.cover <> '' LIMIT 1) AS cover ${FROM}
+              ${ARTIST_COVER} AS cover, ar.cover AS ownCover ${FROM}
          JOIN artists ar ON ar.id = t.artist_id
         WHERE ${where}
         GROUP BY ar.id
@@ -243,7 +245,11 @@ function topArtists(userId, range, period, limit) {
         LIMIT @limit`
     )
     .all({ ...params, limit })
-    .map((r) => ({ ...r, cover: r.cover ? `/covers/${r.cover}` : null }));
+    .map(({ ownCover, ...r }) => ({
+      ...r,
+      cover: r.cover ? `/covers/${r.cover}` : null,
+      covers: mosaicCovers({ id: r.id, name: r.title, ownCover }),
+    }));
 }
 
 function topAlbums(userId, range, period, limit) {

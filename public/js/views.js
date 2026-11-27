@@ -2106,7 +2106,7 @@ function topList(title, rows, href, subOf = null) {
         .map(
           (r, i) => `<a class="top-row" href="${href(r)}" data-link>
             <span class="top-rank num">${i + 1}</span>
-            <span class="top-art">${art(r.cover, r.title)}</span>
+            <span class="top-art">${r.covers?.length ? coverMosaic(r.covers, r.title) : art(r.cover, r.title)}</span>
             <span class="top-text">
               <span class="top-title">${esc(r.title)}</span>
               <span class="top-sub">${esc(

@@ -409,7 +409,7 @@ const VARIOUS_COVERS = `
 
 // Empty also with a hand-picked picture or fewer than four covers: the clients then fall back to
 // the single cover, and half-filled tiles would look broken.
-function mosaicCovers({ id, name, ownCover }) {
+export function mosaicCovers({ id, name, ownCover }) {
   if (!isVarious(name) || ownCover) return [];
   const covers = db.prepare(VARIOUS_COVERS).all({ id });
   return covers.length === 4 ? covers.map((c) => `/covers/${c.cover}`) : [];
