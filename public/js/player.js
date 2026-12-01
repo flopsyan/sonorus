@@ -165,6 +165,39 @@ function savePrefs() {
   }, 600);
 }
 
+// The stored order laid onto the tracks that came back: what is gone drops out, the rest keeps its
+// place. Falling back to the list's own order played a shuffled star list newest rating first.
+// Shorter than the queue is normal: removing a track only takes it out of the order.
+function restoredOrder(stored, tracks) {
+  const ids = stored.ids;
+  const order = Array.isArray(stored.order) ? stored.order : [];
+  // tracksByIds answers in the order asked and only leaves tracks out, so one walk tells where
+  // each old queue position landed.
+  const moved = ids.map(() => -1);
+  let next = 0;
+  ids.forEach((id, i) => {
+    if (next < tracks.length && tracks[next].id === id) moved[i] = next++;
+  });
+  const fits =
+    next === tracks.length &&
+    order.every((i) => Number.isInteger(i) && i >= 0 && i < ids.length) &&
+    new Set(order).size === order.length;
+  const kept = fits ? order.filter((i) => moved[i] >= 0) : [];
+  if (!kept.length) {
+    const all = tracks.map((_, i) => i);
+    const dealt = state.shuffle ? spreadByArtist(all, (i) => tracks[i].artist) : all;
+    return { order: dealt, pos: 0, resumes: false };
+  }
+  const pos = Number.isInteger(stored.pos) ? stored.pos : 0;
+  // Survivors before the old position: its track's new place, or the next one's if it is gone.
+  const at = order.slice(0, Math.max(pos, 0)).filter((i) => moved[i] >= 0).length;
+  return {
+    order: kept.map((i) => moved[i]),
+    pos: Math.min(at, kept.length - 1),
+    resumes: moved[order[pos]] >= 0,
+  };
+}
+
 // Restores volume/shuffle/repeat from the account and the queue from this
 // browser. Called once at boot.
 export async function restore(prefs) {
@@ -188,18 +221,12 @@ export async function restore(prefs) {
       const { tracks } = await api.tracksByIds(stored.ids);
       if (tracks.length) {
         state.queue = tracks;
-        // The stored order is positions in the old list, so one track gone since then shifts
-        // every later position onto another song: only usable when every track came back.
-        const complete = tracks.length === stored.ids.length;
-        const validOrder = complete
-          ? (stored.order || []).filter((i) => i >= 0 && i < tracks.length)
-          : [];
-        // Shorter than the queue is normal: removing a track only takes it out of the order.
-        state.order = validOrder.length ? validOrder : tracks.map((_, i) => i);
-        state.pos = Math.min(Math.max(stored.pos ?? 0, 0), state.order.length - 1);
+        const { order, pos, resumes } = restoredOrder(stored, tracks);
+        state.order = order;
+        state.pos = pos;
         state.source = stored.source || '';
         state.sourceKey = stored.sourceKey || '';
-        load(currentTrack(), false, stored.time || 0);
+        load(currentTrack(), false, resumes ? stored.time || 0 : 0);
       }
     } catch {
       // library changed underneath us - start empty
