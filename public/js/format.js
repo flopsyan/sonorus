@@ -38,6 +38,11 @@ export function number(value) {
   return new Intl.NumberFormat('de-DE').format(Number(value) || 0);
 }
 
+// A share from 0 to 1 as "18,9 %".
+export function percent(share) {
+  return `${new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format((Number(share) || 0) * 100)} %`;
+}
+
 export function bytes(value) {
   const n = Number(value) || 0;
   if (n < 1024) return `${n} B`;

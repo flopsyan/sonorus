@@ -228,7 +228,7 @@ function ratingSection(counts) {
   return `<section class="section">
       <div class="section-head"><h2>Bewertet</h2></div>
       <div class="rating-panel">
-        <p class="rating-top"><b class="num">${Math.round((rated / total) * 100)} %</b>
+        <p class="rating-top"><b class="num">${fmt.percent(rated / total)}</b>
           ${fmt.number(rated)} von ${fmt.plural(total, 'Song', 'Songs')}</p>
         <div class="rating-bar" aria-hidden="true">${parts
           .map((n) => `<a class="rs-${n}" href="/stars/${n}" data-link tabindex="-1" data-share="${counts[n]}"></a>`)
