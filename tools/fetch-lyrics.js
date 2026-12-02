@@ -73,6 +73,14 @@ function sameArtist(found, wanted) {
   return Boolean(x && y) && (x === y || credits(found).includes(y) || credits(wanted).includes(x));
 }
 
+// "Rooster (2022 Remaster)", "Respectable - Live" and "Freshy feat. Juicy J" name the same song
+// as their bare title. Equal, not contained: "Rain" is not "Rain When I Die".
+const VERSION_SUFFIX = /\s+-\s+.*\b(remaster|live|version|edit|mix|mono|stereo|demo|single|radio|bonus|acoustic)\b.*$/i;
+const coreTitle = (s) =>
+  plain(String(s || '').replace(/\s*[([{][^)\]}]*[)\]}]/g, ' ').replace(VERSION_SUFFIX, '').replace(/\s+(feat\.?|ft\.?|featuring)\s.*$/i, '')) ||
+  plain(s);
+const sameTitle = (found, wanted) => Boolean(coreTitle(wanted)) && coreTitle(found) === coreTitle(wanted);
+
 // "Instrumental" stands in for words in many records that are not marked instrumental.
 const PLACEHOLDER = /^[\s()[\]♪.-]*(instrumental)?[\s()[\]♪.-]*$/i;
 // LRC header tags ("[ar:Pink Floyd]") and "Title: ..." lines describe a song, they are not its words.
@@ -106,7 +114,8 @@ function verdict(record, song) {
 
 // The exact lookup often lands on a plain-text record while a timed one of the same length
 // sits next to it, so anything short of timed goes on to a search. Search results count
-// only where artist and duration agree.
+// only where title, artist and duration agree: without the title, another song by the same
+// artist of about the same length slipped in (2026-10-21).
 async function lookup(song) {
   const known = song.duration > 0;
   const base = { track_name: song.title, artist_name: song.artist };
@@ -126,7 +135,12 @@ async function lookup(song) {
     throw err;
   }
   const close = found
-    .filter((r) => Math.abs(r.duration - song.duration) <= DURATION_SLACK && sameArtist(r.artistName, song.artist))
+    .filter(
+      (r) =>
+        Math.abs(r.duration - song.duration) <= DURATION_SLACK &&
+        sameArtist(r.artistName, song.artist) &&
+        sameTitle(r.trackName, song.title)
+    )
     .sort((a, b) => Math.abs(a.duration - song.duration) - Math.abs(b.duration - song.duration));
   return close.find((r) => timedFor(r, song)) || hit || close.find(textOf) || close.find((r) => r.instrumental) || null;
 }
