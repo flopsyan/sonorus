@@ -674,9 +674,9 @@ a.chip .num { font-size: 0.75rem; font-weight: 500; color: var(--text-faint); }
 .rating-top b { font-size: 1.15rem; color: var(--accent); margin-right: 8px; }
 /* The shares arrive as flex-grow from views.js: the CSP forbids inline styles. */
 .rating-bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; background: var(--surface-2); }
-.rating-bar a { flex: 0 1 0; min-width: 4px; }
+.rating-bar > * { flex: 0 1 0; min-width: 4px; }
 .rating-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.8rem; }
-.rating-legend a { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); }
+.rating-legend > * { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); }
 .rating-legend i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
 .rating-legend .num { color: var(--text-faint); }
 @media (hover: hover) {

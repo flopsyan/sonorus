@@ -220,24 +220,43 @@ function favoritesSection(fav) {
 const RATING_PARTS = [5, 4, 3, 2, 1, 0];
 const ratingName = (n) => (n === 0 ? 'Nicht bewertet' : n === 1 ? '1 Stern' : `${n} Sterne`);
 
-function ratingSection(counts) {
-  const rated = [1, 2, 3, 4, 5].reduce((sum, n) => sum + (counts[n] || 0), 0);
-  const total = rated + (counts[0] || 0);
+// A part without `href` has no list to open, so it is drawn as a span.
+function sharePanel(heading, done, parts) {
+  const total = parts.reduce((sum, p) => sum + p.count, 0);
   if (!total) return '';
-  const parts = RATING_PARTS.filter((n) => counts[n]);
+  const shown = parts.filter((p) => p.count);
+  const tag = (p, attrs, inner = '') =>
+    p.href ? `<a href="${p.href}" data-link ${attrs}>${inner}</a>` : `<span ${attrs}>${inner}</span>`;
   return `<section class="section">
-      <div class="section-head"><h2>Bewertet</h2></div>
+      <div class="section-head"><h2>${heading}</h2></div>
       <div class="rating-panel">
-        <p class="rating-top"><b class="num">${fmt.percent(rated / total)}</b>
-          ${fmt.number(rated)} von ${fmt.plural(total, 'Song', 'Songs')}</p>
-        <div class="rating-bar" aria-hidden="true">${parts
-          .map((n) => `<a class="rs-${n}" href="/stars/${n}" data-link tabindex="-1" data-share="${counts[n]}"></a>`)
+        <p class="rating-top"><b class="num">${fmt.percent(done / total)}</b>
+          ${fmt.number(done)} von ${fmt.plural(total, 'Song', 'Songs')}</p>
+        <div class="rating-bar" aria-hidden="true">${shown
+          .map((p) => tag(p, `class="${p.cls}"${p.href ? ' tabindex="-1"' : ''} data-share="${p.count}"`))
           .join('')}</div>
-        <div class="rating-legend">${parts
-          .map((n) => `<a href="/stars/${n}" data-link><i class="rs-${n}"></i>${ratingName(n)} <span class="num">${fmt.number(counts[n])}</span></a>`)
+        <div class="rating-legend">${shown
+          .map((p) => tag(p, '', `<i class="${p.cls}"></i>${p.label} <span class="num">${fmt.number(p.count)}</span>`))
           .join('')}</div>
       </div>
     </section>`;
+}
+
+function ratingSection(counts) {
+  const rated = [1, 2, 3, 4, 5].reduce((sum, n) => sum + (counts[n] || 0), 0);
+  return sharePanel(
+    'Bewertet',
+    rated,
+    RATING_PARTS.map((n) => ({ cls: `rs-${n}`, href: `/stars/${n}`, label: ratingName(n), count: counts[n] || 0 }))
+  );
+}
+
+function lyricsSection(counts) {
+  return sharePanel('Lyrics', counts.file + counts.lrc, [
+    { cls: 'rs-5', label: 'In der Datei', count: counts.file },
+    { cls: 'rs-3', label: 'LRC-Datei', count: counts.lrc },
+    { cls: 'rs-0', label: 'Keine Lyrics', count: counts.none },
+  ]);
 }
 
 export async function home() {
@@ -297,7 +316,8 @@ export async function home() {
           : ''
       }
       ${favoritesSection(data.favorites)}
-      ${ratingSection(data.stars)}`,
+      ${ratingSection(data.stars)}
+      ${lyricsSection(data.lyrics)}`,
     // The bar's shares are data, not markup: the CSP forbids inline style attributes.
     after(root) {
       root.querySelectorAll('.rating-bar [data-share]').forEach((part) => {

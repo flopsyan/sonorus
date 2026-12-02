@@ -32,6 +32,7 @@ import {
   getGenres,
   tracksByStarSelection,
   starCounts,
+  lyricsCounts,
   recentlyPlayed,
   favoriteArtists,
   favoriteAlbums,
@@ -509,8 +510,8 @@ router.get('/stars/:stars', (req, res) => {
   res.json({ ok: true, stars, tracks: tracksByStarSelection(stars, req.user.id) });
 });
 
-// The home page: a song for today, where listening left off, the favourites and how far
-// rating has come.
+// The home page: a song for today, where listening left off, the favourites, how far
+// rating has come and where the lyrics come from.
 router.get('/home', (req, res) => {
   const stars = starCounts(req.user.id);
   res.json({
@@ -528,6 +529,7 @@ router.get('/home', (req, res) => {
       genres: favoriteGenres(req.user.id),
     },
     stars,
+    lyrics: lyricsCounts(),
     // No longer drawn on the home page; Android Auto's "Zuletzt gehört" reads it.
     recentlyPlayed: recentlyPlayed(req.user.id, 12),
   });

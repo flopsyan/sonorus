@@ -741,6 +741,19 @@ export function starCounts(userId) {
   return counts;
 }
 
+// Every present song in exactly one part: lyrics from its own tags, from a .lrc next to it, or none.
+// "Has lyrics" is hasLyrics' test; lyrics_from_lrc says the .lrc won when both have some.
+export function lyricsCounts() {
+  return db
+    .prepare(
+      `SELECT COALESCE(SUM(t.lyrics <> '' AND t.lyrics_from_lrc = 0), 0) AS file,
+              COALESCE(SUM(t.lyrics <> '' AND t.lyrics_from_lrc = 1), 0) AS lrc,
+              COALESCE(SUM(t.lyrics = ''), 0) AS none
+         FROM tracks t WHERE ${PRESENT_MUSIC}`
+    )
+    .get();
+}
+
 // --- Home page lists --------------------------------------------------------
 
 export function recentlyPlayed(userId, limit = 18) {
