@@ -107,12 +107,13 @@ function withFavorites(view, items, allLabel) {
     </section>`;
 }
 
-// `kind` is the collection's path, the same word the API uses.
+// `kind` is the collection's path, the same word the API uses. The filled heart is
+// drawn larger because the outline's stroke makes the empty one read bigger.
 function favoriteButton(kind, id, on) {
-  return `<button type="button" class="btn btn-ghost btn-icon${on ? ' is-pinned' : ''}"
+  return `<button type="button" class="btn btn-ghost btn-icon btn-fav${on ? ' is-on' : ''}"
       data-favorite="${kind}" data-favorite-id="${id}" aria-pressed="${on}"
       aria-label="Favorit" title="${on ? 'Favorit' : 'Zu Favoriten'}">
-      ${icon(on ? 'heart' : 'heart-outline', 16)}
+      ${on ? icon('heart', 28) : icon('heart-outline', 26)}
     </button>`;
 }
 

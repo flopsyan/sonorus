@@ -299,6 +299,11 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .btn.is-pinned { color: var(--accent); border-color: var(--accent-line); }
 /* A lone icon is shorter than a line of text; stretch keeps it level with the buttons beside it. */
 .btn-icon { padding-inline: 11px; align-self: stretch; }
+/* Unlike .is-pinned no accent border: the filled heart is the marker. No padding, or the
+   28 px heart makes the row taller; stretch matches the neighbours, and min-height (under
+   their 41.35 px) only holds when it wraps onto a line of its own. */
+.btn-fav { padding: 0; width: 42px; min-height: 40px; }
+.btn-fav.is-on { color: var(--accent); }
 
 .icon-btn {
   display: inline-grid; place-items: center;
