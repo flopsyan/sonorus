@@ -776,7 +776,7 @@ export function recentlyPlayed(userId, limit = 18) {
     .map(shapeTrack);
 }
 
-// Favourites in the order they were marked, so a new one joins the end of its row.
+// Alphabetical on the home page, like the list pages; those keep their own order.
 const FAVORITES_MAX = 24;
 
 export function favoriteArtists(userId) {
@@ -788,7 +788,7 @@ export function favoriteArtists(userId) {
         WHERE f.user_id = @userId
         GROUP BY ar.id
        HAVING trackCount > 0
-        ORDER BY f.created_at, ar.name COLLATE NOCASE
+        ORDER BY ar.name COLLATE NOCASE
         LIMIT ${FAVORITES_MAX}`
     )
     .all({ userId })
@@ -805,7 +805,7 @@ export function favoriteAlbums(userId) {
         WHERE f.user_id = @userId
         GROUP BY al.id
        HAVING trackCount > 0
-        ORDER BY f.created_at, al.title COLLATE NOCASE
+        ORDER BY al.title COLLATE NOCASE, ar.name COLLATE NOCASE
         LIMIT ${FAVORITES_MAX}`
     )
     .all({ userId })
@@ -822,7 +822,7 @@ export function favoriteGenres(userId) {
         WHERE f.user_id = ?
         GROUP BY g.id
        HAVING trackCount > 0
-        ORDER BY f.created_at, g.name COLLATE NOCASE
+        ORDER BY g.name COLLATE NOCASE
         LIMIT ${FAVORITES_MAX}`
     )
     .all(userId)
