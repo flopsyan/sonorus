@@ -194,8 +194,12 @@ export const api = {
   clearHistory: () => request('DELETE', '/api/plays'),
   // No offset is sent: the server decides which hour, day and year a play belongs
   // to, so the same history reads the same on every device.
-  stats: (params) =>
-    request('GET', `/api/stats${query(params)}`),
+  statsOverview: (params) => request('GET', `/api/stats/overview${query(params)}`),
+  statsTop: (list, params) => request('GET', `/api/stats/top/${list}${query(params)}`),
+  statsItem: (list, id, params) => request('GET', `/api/stats/item/${list}/${id}${query(params)}`),
+  statsHabits: (params) => request('GET', `/api/stats/habits${query(params)}`),
+  statsDecades: (params) => request('GET', `/api/stats/decades${query(params)}`),
+  statsLibrary: (params) => request('GET', `/api/stats/library${query(params)}`),
 
   playlists: () => request('GET', '/api/playlists'),
   // `order` ({ sort, dir }) only orders a dynamic playlist.

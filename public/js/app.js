@@ -11,6 +11,7 @@ import {
 } from './ui.js';
 import * as views from './views.js';
 import * as videoViews from './video-views.js';
+import * as statsView from './stats.js';
 import * as player from './player.js';
 import * as qualityPref from './quality.js';
 import * as pendingRatings from './pending.js';
@@ -96,7 +97,7 @@ const ROUTES = [
   [/^\/stars\/([0-5](?:,[0-5])*)$/, views.starred, ['stars']],
   [/^\/search$/, views.search],
   [/^\/settings$/, views.settings],
-  [/^\/stats$/, views.stats],
+  [/^\/stats(?:\/(tracks|artists|albums|genres|podcasts|books|dramas|movies|shows|decades|habits|library))?$/, statsView.stats, ['section']],
   [/^\/profile$/, views.profile],
   [/^\/accounts$/, views.accounts],
 ];
@@ -510,7 +511,7 @@ const topSettings = document.getElementById('top-settings');
 function renderTopLinks() {
   const path = window.location.pathname;
   topStats.innerHTML = `${icon('chart', 18)}<span class="top-link-label">Statistik</span>`;
-  topStats.classList.toggle('active', path === '/stats');
+  topStats.classList.toggle('active', path === '/stats' || path.startsWith('/stats/'));
   // Both kinds of notice in one number: the cog is the only place either of them
   // can be found from, and two badges on one icon would say nothing extra.
   const notices = (shell.issues || 0) + (shell.missing || 0);

@@ -613,12 +613,18 @@ const GENRE_COVERS = `
    ORDER BY genreId, pos
 `;
 
-export function listGenres(userId) {
+// Up to four cover URLs per genre id, for every genre at once.
+export function genreCovers() {
   const covers = new Map();
   for (const row of db.prepare(GENRE_COVERS).all()) {
     if (!covers.has(row.genreId)) covers.set(row.genreId, []);
     covers.get(row.genreId).push(`/covers/${row.cover}`);
   }
+  return covers;
+}
+
+export function listGenres(userId) {
+  const covers = genreCovers();
 
   return db
     .prepare(

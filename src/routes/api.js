@@ -102,7 +102,15 @@ import {
   updatePlaySeconds,
   clearHistory,
 } from '../models/ratings.js';
-import { listeningStats } from '../models/stats.js';
+import {
+  listeningStats,
+  statsOverview,
+  statsTop,
+  statsItem,
+  statsHabits,
+  statsDecades,
+  statsCoverage,
+} from '../models/stats.js';
 import { setFavorite } from '../models/favorites.js';
 import {
   updateAlbum,
@@ -601,6 +609,44 @@ router.get('/stats', (req, res) => {
       period: req.query.period,
     }),
   });
+});
+
+// The statistics page one part at a time (2026-12): `range`, `period` everywhere, `media` for
+// the overview and the habits, `offset` / `limit` for a list.
+router.get('/stats/overview', (req, res) => {
+  res.json({ ok: true, ...statsOverview(req.user.id, req.query) });
+});
+
+router.get('/stats/habits', (req, res) => {
+  res.json({ ok: true, ...statsHabits(req.user.id, req.query) });
+});
+
+router.get('/stats/decades', (req, res) => {
+  res.json({ ok: true, ...statsDecades(req.user.id, req.query) });
+});
+
+router.get('/stats/library', (req, res) => {
+  res.json({
+    ok: true,
+    ...statsCoverage(req.user.id, req.query),
+    spoken: {
+      podcasts: podcastStats(req.user.id),
+      books: audiobookStats(req.user.id, BOOK),
+      dramas: audiobookStats(req.user.id, DRAMA),
+    },
+  });
+});
+
+router.get('/stats/top/:list', (req, res) => {
+  const page = statsTop(req.user.id, req.params.list, req.query);
+  if (!page) return fail(res, 'not_found');
+  res.json({ ok: true, ...page });
+});
+
+router.get('/stats/item/:list/:id', (req, res) => {
+  const item = statsItem(req.user.id, req.params.list, Number(req.params.id), req.query);
+  if (!item) return fail(res, 'not_found');
+  res.json({ ok: true, ...item });
 });
 
 router.delete('/plays', (req, res) => {

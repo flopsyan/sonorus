@@ -122,6 +122,10 @@ const APP_ROUTES = [
   '/search',
   '/settings',
   '/stats',
+  // The sections of the statistics, named so an unknown one stays a 404
+  ...['tracks', 'artists', 'albums', 'genres', 'podcasts', 'books', 'dramas', 'movies', 'shows', 'decades', 'habits', 'library'].map(
+    (section) => `/stats/${section}`
+  ),
   '/profile',
   // Account management, admin only in the client and in the API
   '/accounts',

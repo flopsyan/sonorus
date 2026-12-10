@@ -726,10 +726,6 @@ a.chip .num { font-size: 0.75rem; font-weight: 500; color: var(--text-faint); }
   font-size: 0.95rem; font-weight: 550; text-align: center;
   min-width: 0; flex: 0 1 auto;
 }
-/* The whole block is swapped out at once while the next period is fetched -
-   dimming it says "these numbers are the old ones" without moving anything. */
-#period-view.busy { opacity: 0.55; pointer-events: none; }
-#period-view { transition: opacity 0.15s ease; }
 
 .chart { display: flex; align-items: flex-end; gap: 8px; height: 210px; overflow-x: auto; padding-bottom: 2px; }
 /* A width cap, or a single day of history would draw one bar across the whole
@@ -754,7 +750,6 @@ a.chip .num { font-size: 0.75rem; font-weight: 500; color: var(--text-faint); }
 @media (hover: hover) {
   .chart-col:hover .chart-bar { background: var(--accent-hi); }
   .chart-col:hover .chart-value { color: var(--accent); }
-  .top-row:hover { background: var(--surface); }
 }
 /* The value lines keep their height when they are empty, so every bar in the
    row still stands on the same baseline. */
@@ -776,12 +771,6 @@ a.chip .num { font-size: 0.75rem; font-weight: 500; color: var(--text-faint); }
 .chart.dense .chart-plays { white-space: normal; font-size: 0.55rem; }
 .chart.dense .chart-key { font-size: 0.58rem; letter-spacing: 0; }
 
-.top-list { margin-bottom: 30px; }
-.top-row {
-  display: grid; grid-template-columns: 26px 40px minmax(0, 1fr) minmax(0, 1.1fr) 64px 90px;
-  align-items: center; gap: 12px;
-  padding: 7px 10px; border-radius: var(--radius-sm);
-}
 .top-rank { font-size: 0.8rem; color: var(--text-faint); text-align: right; }
 .top-art { width: 40px; height: 40px; border-radius: var(--radius-xs); overflow: hidden; background: var(--surface-2); }
 .top-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -808,11 +797,6 @@ a.chip .num { font-size: 0.75rem; font-weight: 500; color: var(--text-faint); }
    the ones that have something to show. */
 .kind-row.quiet { color: var(--text-faint); }
 .kind-row.quiet .kind-time, .kind-row.quiet .top-count { color: var(--text-faint); }
-.kind-row.total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 12px; font-weight: 600; }
-.kind-row.total .kind-time { color: var(--accent); }
-/* The total has no share to draw, but it keeps the cell: the row has to line up
-   with the four above it, and a narrow screen drops the meter by that class. */
-.kind-row.total .top-meter { background: none; }
 .kind-name { font-size: 0.91rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kind-share { font-size: 0.82rem; color: var(--text-dim); text-align: right; white-space: nowrap; }
 .kind-time {
@@ -823,6 +807,174 @@ a.chip .num { font-size: 0.75rem; font-weight: 500; color: var(--text-faint); }
 .kind-row.wide:hover { background: var(--surface-2); }
 .kind-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .kind-sub { font-size: 0.8rem; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- Statistics page (stats.js): sections left, one section right ---------- */
+/* A list opens a panel with one row's own history beside it; on a phone the
+   sections become a strip of chips and the panel a sheet. */
+
+.st { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 28px; align-items: start; transition: opacity 0.15s ease; }
+.st.busy { opacity: 0.55; pointer-events: none; }
+.st-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 14px; }
+.st-nav-group { display: flex; flex-direction: column; gap: 1px; }
+.st-nav-group .rack-label { padding: 0 10px 5px; }
+.st-nav-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 10px; border-radius: var(--radius-sm);
+  color: var(--text-dim); font-size: 0.9rem; font-weight: 500;
+}
+.st-nav-link .num { font-size: 0.72rem; color: var(--text-faint); }
+.st-nav-link.quiet { color: var(--text-faint); }
+.st-nav-link.active { background: var(--surface-2); color: var(--text); font-weight: 600; }
+@media (hover: hover) {
+  .st-nav-link:hover { background: var(--surface-2); color: var(--text); }
+  .st-row:hover { background: var(--surface); }
+  .st-row.selected:hover { background: var(--surface-2); }
+  .st-leader:hover { border-color: var(--accent-line); }
+}
+
+.st-main { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.st-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; }
+.st-head .rack-label { display: block; margin-bottom: 7px; }
+.st-controls { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.st-media { display: flex; gap: 6px; flex-wrap: wrap; }
+.st-period { margin: 0; }
+.st-period .period-title { min-width: 150px; }
+.st-body { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.st-body .panel, .st-readout { margin-bottom: 0; }
+.st-note { font-size: 0.82rem; color: var(--text-dim); }
+/* The nav takes a column, so a 31-day month gets a little less width per bar. */
+.st .chart.dense .chart-col { min-width: 22px; }
+
+.st-leaders { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.st-leader {
+  display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+}
+.st-leader-art { width: 56px; height: 56px; flex: none; border-radius: var(--radius-xs); overflow: hidden; background: var(--surface-2); }
+.st-leader-art.round, .top-art.round, .st-detail-art.round { border-radius: 50%; }
+.st-leader-art img, .st-detail-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.st-leader-art .mosaic, .st-detail-art .mosaic, .top-art .mosaic { width: 100%; height: 100%; }
+.st-leader-text { display: flex; flex-direction: column; min-width: 0; }
+.st-leader-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-leader-sub { font-size: 0.8rem; color: var(--accent); }
+
+.st-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 18px; align-items: start; }
+.st-list { min-width: 0; }
+.st-list-head {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 0 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+  font-size: 0.82rem; color: var(--text-dim);
+}
+.st-row {
+  display: grid; grid-template-columns: 30px 40px minmax(0, 1fr) minmax(0, 0.8fr) 56px 84px;
+  align-items: center; gap: 12px; width: 100%; padding: 7px 10px;
+  border: none; border-radius: var(--radius-sm); background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.st-row.selected { background: var(--surface-2); }
+.st-row.selected .top-rank { color: var(--accent); }
+.st-more { min-height: 44px; display: grid; place-items: center; }
+
+.st-detail {
+  position: sticky; top: 0; max-height: calc(100vh - var(--player-h) - 90px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 16px; padding: 18px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  transition: opacity 0.15s ease;
+}
+.st-detail.busy { opacity: 0.6; }
+.st-detail-empty { margin: 0; color: var(--text-dim); }
+.st-detail-head { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.st-detail-art { width: 96px; height: 96px; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); }
+.st-detail-art .art-fallback { font-size: 2rem; }
+.st-detail-title { display: flex; flex-direction: column; min-width: 0; }
+.st-detail-title h2 { margin: 2px 0 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.st-detail-sub { color: var(--text-dim); font-size: 0.88rem; }
+.st-detail-close { display: none; align-self: start; }
+.st-detail .panel-hint { margin: 0; }
+.st-boxes { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 0.9fr); gap: 8px; }
+.st-boxes > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); min-width: 0; }
+.st-boxes .num { font-size: 1.05rem; font-weight: 600; white-space: nowrap; }
+.st-boxes .accent, .st-cover .accent { color: var(--accent); }
+.st-block h3 { margin-bottom: 8px; font-size: 0.9rem; }
+.st-weeks { display: flex; align-items: flex-end; gap: 3px; height: 64px; }
+.st-week { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.st-week.quiet .chart-bar { background: var(--surface-3); }
+.st-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.st-month {
+  display: flex; flex-direction: column; align-items: center; padding: 6px 0;
+  border-radius: 6px; background: var(--surface-2); font-size: 0.75rem; color: var(--text-dim);
+}
+.st-month .num { font-size: 0.85rem; color: var(--text); }
+.st-month.top { background: var(--accent-soft); color: var(--accent); }
+.st-month.top .num { color: var(--accent); }
+.st-kv { margin: 0; display: flex; flex-direction: column; }
+.st-kv > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 0.88rem; }
+.st-kv > div:last-child { border-bottom: none; }
+.st-kv dt { color: var(--text-dim); }
+.st-kv dt { flex: none; }
+.st-kv dd { margin: 0; text-align: right; min-width: 0; }
+.st-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.st-actions .btn { flex: 1; }
+.st-scrim { display: none; }
+
+/* The habits: a month as a calendar, a year as a strip of weeks. `--heat` is set
+   through the CSSOM, because the CSP forbids inline styles. */
+.st-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; max-width: 520px; }
+.st-cal-wd { font-family: var(--font-mono); font-size: 0.66rem; color: var(--text-faint); text-align: center; }
+.st-heat {
+  position: relative; z-index: 0; overflow: hidden;
+  display: grid; place-items: center; height: 44px; border-radius: 6px;
+  background: var(--surface-2); font-family: var(--font-mono); font-size: 0.78rem; color: var(--text);
+}
+.st-heat::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent); opacity: var(--heat, 0); }
+.st-heat.none { color: var(--text-faint); }
+.st-heat.hot { color: var(--accent-ink); }
+.st-heat.out { visibility: hidden; }
+.st-year + .st-year { margin-top: 14px; }
+.st-year-scroll { overflow-x: auto; padding-bottom: 4px; }
+.st-year-months {
+  display: grid; grid-template-columns: repeat(54, 13px); column-gap: 3px; height: 18px;
+  font-family: var(--font-mono); font-size: 0.62rem; color: var(--text-faint); white-space: nowrap;
+}
+.st-year-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 13px); grid-auto-columns: 13px; gap: 3px; }
+.st-year-grid .st-heat { height: 13px; border-radius: 3px; }
+.st-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.st-hbars { display: flex; flex-direction: column; gap: 9px; }
+.st-hbar-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 96px; gap: 10px; align-items: center; font-size: 0.8rem; color: var(--text-dim); }
+.st-hbar-row > .num:last-child { text-align: right; }
+.st-hbar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.st-hbar .chart-bar { height: 100%; min-height: 0; border-radius: 4px; background: var(--accent); }
+.st-hbar.wide { height: 10px; margin-top: 10px; }
+.st-cover { display: flex; align-items: baseline; gap: 12px; }
+.st-cover .accent { font-size: 1.8rem; font-weight: 600; }
+.st-cover .num:last-child { font-size: 0.88rem; color: var(--text-dim); }
+
+@media (max-width: 900px) {
+  .st { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .st-nav { position: static; flex-direction: row; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .st-nav-group { flex-direction: row; flex: none; gap: 6px; }
+  .st-nav-group .rack-label { display: none; }
+  .st-nav-link { flex: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); white-space: nowrap; }
+  .st-nav-link.active { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  .st-split { grid-template-columns: minmax(0, 1fr); }
+  .st-row { grid-template-columns: 26px 40px minmax(0, 1fr) 76px; gap: 10px; }
+  .st-row .top-meter, .st-row .top-count { display: none; }
+  .st-detail {
+    position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 70; max-height: 86dvh;
+    border-radius: 16px 16px 0 0; padding-bottom: calc(18px + var(--safe-bottom));
+    transform: translateY(100%); transition: transform 0.32s var(--sheet-ease);
+  }
+  .st-detail.open { transform: none; }
+  .st-detail-close { display: inline-grid; }
+  .st-detail-head { grid-template-columns: 72px minmax(0, 1fr) auto; }
+  .st-detail-art { width: 72px; height: 72px; }
+  .st-scrim {
+    display: block; position: fixed; inset: 0; z-index: 69; background: rgba(0, 0, 0, 0.5);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  }
+  .st-scrim.open { opacity: 1; pointer-events: auto; }
+  .st-cal { max-width: none; }
+}
 
 /* --- Card grids (albums, artists, genres) --------------------------------- */
 
@@ -2011,8 +2163,7 @@ button.lyric-line:focus-visible { outline: 2px solid var(--accent); outline-offs
   .queue { width: 100%; }
   /* The bar is the first thing to go when the row gets narrow - the number
      next to it says the same thing. */
-  .top-row { grid-template-columns: 22px 36px minmax(0, 1fr) 46px; gap: 10px; }
-  .top-meter, .top-time { display: none; }
+  .top-meter { display: none; }
   .kind-row { grid-template-columns: minmax(0, 1fr) 56px 86px; gap: 10px; }
   .kind-row .kind-share { display: none; }
   .kind-row.wide { grid-template-columns: minmax(0, 1fr) 86px; }
@@ -2168,7 +2319,7 @@ button.lyric-line:focus-visible { outline: 2px solid var(--accent); outline-offs
   .queue-drag:active { transform: none; }
   .btn, .icon-btn, .play-btn, .card-play, .avatar-btn { transition: transform 0.08s ease; }
   .track-row.item:active, .queue-item:active, .picker-item:active,
-  .dropdown-item:active, .nav-item:active, .issue:active, .top-row:active {
+  .dropdown-item:active, .nav-item:active, .issue:active, .st-row:active, .st-nav-link:active {
     background: var(--surface-2);
   }
   .card:active .card-art { opacity: 0.72; }
