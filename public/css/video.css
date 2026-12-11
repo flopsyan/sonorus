@@ -375,7 +375,9 @@ body.watching { overflow: hidden; }
   border: 4px solid rgba(255, 255, 255, 0.18); border-top-color: var(--lamp); border-radius: 50%;
   display: none; animation: vp-spin 0.9s linear infinite; pointer-events: none;
 }
-.vp.is-loading .vp-spinner { display: block; }
+.vp.is-loading .vp-spinner, .vp.is-resuming .vp-spinner { display: block; }
+/* A resumed stream shows its keyframe, seconds early, until it has moved on. */
+.vp.is-resuming .vp-video { visibility: hidden; }
 @keyframes vp-spin { to { transform: rotate(360deg); } }
 
 .vp-flash {

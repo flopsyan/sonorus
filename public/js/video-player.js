@@ -184,10 +184,13 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
 
   // --- Loading -----------------------------------------------------------------------
 
-  async function load(at, { audio, force, paused = false } = {}) {
+  // `resume` replaces a dropped stream: the old buffer plays on until the new one is there.
+  async function load(at, { audio, force, paused = false, resume = false } = {}) {
     const seq = (s.loadSeq += 1);
-    el.classList.add('is-loading');
-    s.pending = at;
+    if (!resume) {
+      el.classList.add('is-loading');
+      s.pending = at;
+    }
     let plan;
     try {
       ({ plan } = await api.videoPlan(info.id, {
@@ -216,12 +219,44 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
       }
       video.currentTime = at;
     } else {
+      // A remux starts at the keyframe before `at`, so a resume moves on to where the old one is now.
+      const skip = resume ? now() - plan.offset : 0;
       s.offset = plan.offset;
       video.src = plan.url;
+      if (skip > 0.3) {
+        s.pending = plan.offset + skip;
+        el.classList.add('is-resuming');
+        await loadedUpTo(skip);
+        if (seq !== s.loadSeq || s.destroyed) {
+          el.classList.remove('is-resuming');
+          return;
+        }
+        video.currentTime = skip;
+      }
     }
     s.pending = null;
     if (!paused) play();
     renderTracksMenu();
+  }
+
+  // A growing stream only seeks within what has arrived. Chromium under-reports
+  // `buffered` on streams, hence the time limit.
+  function loadedUpTo(t) {
+    return new Promise((resolve) => {
+      const check = () => {
+        const b = video.buffered;
+        if (b.length && b.end(b.length - 1) >= t) done();
+      };
+      const done = () => {
+        clearTimeout(timer);
+        video.removeEventListener('progress', check);
+        video.removeEventListener('loadeddata', check);
+        resolve();
+      };
+      const timer = setTimeout(done, 5000);
+      video.addEventListener('progress', check);
+      video.addEventListener('loadeddata', check);
+    });
   }
 
   function play() {
@@ -871,7 +906,7 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     // plays out its buffer and fails. That is picked up where it was, not converted.
     if (video.error.code === 2 && s.mode !== 'direct' && Date.now() - s.recoveredAt > 10_000) {
       s.recoveredAt = Date.now();
-      load(now(), { paused: video.paused });
+      load(now(), { paused: video.paused, resume: true });
       return;
     }
     s.failed += 1;
@@ -913,9 +948,9 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     el.classList.add('show-ui');
   });
   video.addEventListener('waiting', () => el.classList.add('is-loading'));
-  video.addEventListener('playing', () => el.classList.remove('is-loading'));
+  video.addEventListener('playing', () => el.classList.remove('is-loading', 'is-resuming'));
   video.addEventListener('canplay', () => el.classList.remove('is-loading'));
-  video.addEventListener('seeked', () => el.classList.remove('is-loading'));
+  video.addEventListener('seeked', () => el.classList.remove('is-loading', 'is-resuming'));
   video.addEventListener('ended', onEnded);
   video.addEventListener('error', onVideoError);
 
