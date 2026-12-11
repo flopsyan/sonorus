@@ -219,19 +219,21 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
       }
       video.currentTime = at;
     } else {
-      // A remux starts at the keyframe before `at`, so a resume moves on to where the old one is now.
-      const skip = resume ? now() - plan.offset : 0;
+      // A remux starts at the keyframe before `at`, so it moves on to `at`, or for a
+      // resume to where the old stream is by now.
+      const skip = (resume ? now() : at) - plan.offset;
       s.offset = plan.offset;
       video.src = plan.url;
       if (skip > 0.3) {
         s.pending = plan.offset + skip;
-        el.classList.add('is-resuming');
-        await loadedUpTo(skip);
+        el.classList.add('is-skipping');
+        const ok = await seekableUpTo(skip);
         if (seq !== s.loadSeq || s.destroyed) {
-          el.classList.remove('is-resuming');
+          el.classList.remove('is-skipping');
           return;
         }
-        video.currentTime = skip;
+        if (ok) video.currentTime = skip;
+        else el.classList.remove('is-skipping');
       }
     }
     s.pending = null;
@@ -239,23 +241,25 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     renderTracksMenu();
   }
 
-  // A growing stream only seeks within what has arrived. Chromium under-reports
-  // `buffered` on streams, hence the time limit.
-  function loadedUpTo(t) {
+  // Firefox seeks a growing stream within what has arrived (`seekable` empty at first).
+  // Chromium cannot seek it at all and says so with 0-0; there it starts at the keyframe.
+  function seekableUpTo(t) {
     return new Promise((resolve) => {
       const check = () => {
-        const b = video.buffered;
-        if (b.length && b.end(b.length - 1) >= t) done();
+        const r = video.seekable;
+        const end = r.length ? r.end(r.length - 1) : 0;
+        if (end >= t) done(true);
+        else if (r.length && end === 0) done(false);
       };
-      const done = () => {
+      const done = (ok) => {
         clearTimeout(timer);
+        video.removeEventListener('loadedmetadata', check);
         video.removeEventListener('progress', check);
-        video.removeEventListener('loadeddata', check);
-        resolve();
+        resolve(ok);
       };
-      const timer = setTimeout(done, 5000);
+      const timer = setTimeout(() => done(false), 5000);
+      video.addEventListener('loadedmetadata', check);
       video.addEventListener('progress', check);
-      video.addEventListener('loadeddata', check);
     });
   }
 
@@ -948,9 +952,9 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     el.classList.add('show-ui');
   });
   video.addEventListener('waiting', () => el.classList.add('is-loading'));
-  video.addEventListener('playing', () => el.classList.remove('is-loading', 'is-resuming'));
+  video.addEventListener('playing', () => el.classList.remove('is-loading', 'is-skipping'));
   video.addEventListener('canplay', () => el.classList.remove('is-loading'));
-  video.addEventListener('seeked', () => el.classList.remove('is-loading', 'is-resuming'));
+  video.addEventListener('seeked', () => el.classList.remove('is-loading', 'is-skipping'));
   video.addEventListener('ended', onEnded);
   video.addEventListener('error', onVideoError);
 
