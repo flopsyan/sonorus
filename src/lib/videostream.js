@@ -169,6 +169,7 @@ function streamArgs(video, absPath, { start, vc, audio, ac }) {
           bitrate: v.height >= 720 ? '8M' : '3M',
           maxrate: '12M',
           bufsize: '24M',
+          hdr: v.hdr,
         })
       : null;
 

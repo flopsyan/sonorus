@@ -69,8 +69,8 @@ function ffmpegArgs(video, absPath, variant) {
       ? h264Args(
           [...(v.interlaced ? ['yadif'] : []), small ? "scale=w=-2:h='min(720,ih)'" : "scale=w='min(1920,iw)':h=-2"],
           small
-            ? { crf: '23', bitrate: '1400k', maxrate: '2M', bufsize: '4M' }
-            : { crf: '21', bitrate: v.height >= 720 ? '8M' : '3M', maxrate: '12M', bufsize: '24M' }
+            ? { crf: '23', bitrate: '1400k', maxrate: '2M', bufsize: '4M', hdr: v.hdr }
+            : { crf: '21', bitrate: v.height >= 720 ? '8M' : '3M', maxrate: '12M', bufsize: '24M', hdr: v.hdr }
         )
       : null;
   const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats', ...(enc ? enc.input : []), '-i', absPath];

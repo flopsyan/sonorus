@@ -14,22 +14,29 @@ const vaapiDevice = process.env.VIDEO_HWACCEL === 'vaapi' ? process.env.VAAPI_DE
 export const hwEncode = !!vaapiDevice && fs.existsSync(vaapiDevice);
 if (vaapiDevice && !hwEncode) console.warn(`Sonorus: ${vaapiDevice} is missing, films are encoded on the CPU.`);
 
+// HDR goes out as plain SDR with its values untouched, which is how Firefox shows it.
+// The Linux client under Wayland shows a PQ-tagged stream far too dark (measured 2026-12-11).
+const HDR_AS_SDR = 'colorspace=ispace=bt2020ncl:iprimaries=bt709:itrc=bt709:space=bt709:primaries=bt709:trc=bt709:format=yuv420p';
+const SDR_TAGS = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
+
 /** The H.264 picture after `filters`: options before the input, and the encoder. */
-export function h264Args(filters, { crf, bitrate, maxrate, bufsize }) {
+export function h264Args(filters, { crf, bitrate, maxrate, bufsize, hdr }) {
+  const vf = hdr ? [...filters, HDR_AS_SDR] : filters;
+  const tags = hdr ? SDR_TAGS : [];
   if (hwEncode) {
     return {
       input: ['-vaapi_device', vaapiDevice],
       output: [
-        '-vf', [...filters, 'format=nv12', 'hwupload'].join(','),
-        '-c:v', 'h264_vaapi', '-b:v', bitrate, '-maxrate', maxrate, '-bufsize', bufsize, '-profile:v', 'high',
+        '-vf', [...vf, 'format=nv12', 'hwupload'].join(','),
+        '-c:v', 'h264_vaapi', '-b:v', bitrate, '-maxrate', maxrate, '-bufsize', bufsize, '-profile:v', 'high', ...tags,
       ],
     };
   }
   return {
     input: [],
     output: [
-      '-vf', [...filters, 'format=yuv420p'].join(','),
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', crf, '-maxrate', maxrate, '-bufsize', bufsize, '-profile:v', 'high',
+      '-vf', [...vf, 'format=yuv420p'].join(','),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', crf, '-maxrate', maxrate, '-bufsize', bufsize, '-profile:v', 'high', ...tags,
     ],
   };
 }
