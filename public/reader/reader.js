@@ -22,6 +22,12 @@
     document.fonts.ready.then(function () {
       fontsReady = true;
     });
+    // A face that arrives late re-breaks the text without any resize.
+    if (document.fonts.addEventListener) {
+      document.fonts.addEventListener('loadingdone', function () {
+        settle('fonts');
+      });
+    }
   } else {
     fontsReady = true;
   }
@@ -58,36 +64,58 @@
     );
   }
 
-  // A relayout has to be measured after the engine has done it, and one frame
-  // is not always enough on a font that has just arrived.
-  function relayout(then) {
+  // Set by the reader's own turn: a place the client asks for on entering must not undo it.
+  var turned = false;
+
+  /**
+   * A pending share wins over the place on screen: the client asked for it, while the
+   * place on screen is only where the previous layout left things. Measured two frames
+   * on, because one is not always enough on a font that has just arrived.
+   */
+  function settle(reason) {
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
+        // Read when landing, not when asked: a turn or a place granted meanwhile is kept,
+        // where a place read earlier put a chapter entered at its end back on page one.
+        var was = ratio();
         measure();
-        if (then) then();
+        page = pageOf(pending !== null ? pending : was);
+        // Kept while a face is still coming: its swap re-breaks the text, and a place
+        // carried over as a rounded share can land a page off.
+        if (!(document.fonts && document.fonts.status === 'loading')) pending = null;
+        draw(false);
+        report(reason);
       });
     });
   }
 
-  /**
-   * A pending share wins over the place on screen: the client asked for it, while the
-   * place on screen is only where the previous layout left things.
-   */
-  function settle(reason) {
-    var was = ratio();
-    relayout(function () {
-      page = pageOf(pending !== null ? pending : was);
-      pending = null;
-      draw(false);
-      report(reason);
-    });
+  function idOf(hash) {
+    try {
+      return decodeURIComponent(hash.slice(1));
+    } catch (e) {
+      return hash.slice(1);
+    }
+  }
+
+  /** The page holding an element of this chapter, for a link to a footnote. */
+  function goToAnchor(id) {
+    var target = id && document.getElementById(id);
+    if (!target || !measured) return;
+    var left = target.getBoundingClientRect().left + page * step();
+    pending = null;
+    page = Math.max(0, Math.min(pages - 1, Math.floor(left / step())));
+    draw(false);
+    report('seek');
   }
 
   var Reader = {
     /** One page on. Answers false at the end, where the next chapter begins. */
     next: function () {
+      // Unmeasured, `pages` is 1 and every tap would read as the end of the chapter.
+      if (!measured) return true;
       if (page >= pages - 1) return false;
       pending = null;
+      turned = true;
       page += 1;
       draw(true);
       report('turn');
@@ -95,8 +123,10 @@
     },
 
     previous: function () {
+      if (!measured) return true;
       if (page <= 0) return false;
       pending = null;
+      turned = true;
       page -= 1;
       draw(true);
       report('turn');
@@ -122,6 +152,15 @@
       page = pages - 1;
       draw(false);
       report('seek');
+    },
+
+    /** Where a chapter opens. Ignored once the reader has turned a page in it. */
+    enter: function (value) {
+      if (!turned) Reader.goToRatio(value);
+    },
+
+    enterAtEnd: function () {
+      if (!turned) Reader.goToEnd();
     },
 
     style: function (values) {
@@ -187,8 +226,13 @@
       var link = event.target.closest && event.target.closest('a[href]');
       if (link) {
         event.preventDefault();
-        if (window.SonorusReader && window.SonorusReader.onLink) {
-          window.SonorusReader.onLink(link.getAttribute('href'));
+        var same = link.origin === location.origin;
+        // Inside this chapter, also when written as `this-file.xhtml#note`: the client only
+        // knows documents and would open this one at its start.
+        if (same && link.hash && link.pathname === location.pathname) goToAnchor(idOf(link.hash));
+        else if (window.SonorusReader && window.SonorusReader.onLink) {
+          // Resolved, so `../Text/x.xhtml` reaches the client as the path it can look up.
+          window.SonorusReader.onLink(same ? link.pathname + link.hash : link.getAttribute('href'));
         }
         return;
       }
@@ -212,12 +256,17 @@
   // drags while a book is open, or they open its navigation drawer instead.
   var startX = 0;
   var startY = 0;
+  // A second finger (a thumb resting on the edge) would be measured against the first.
+  var single = false;
   document.addEventListener('touchstart', function (e) {
+    single = e.touches.length === 1;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
   }, { passive: true });
 
   document.addEventListener('touchend', function (e) {
+    if (!single) return;
+    single = false;
     var touch = e.changedTouches[0];
     var dx = touch.clientX - startX;
     var dy = touch.clientY - startY;
@@ -240,12 +289,7 @@
   // Ready is reported once the text has been broken, not once the DOM is
   // parsed: a client that asked for the page count in between would get 1.
   function ready() {
-    relayout(function () {
-      page = pageOf(pending !== null ? pending : 0);
-      pending = null;
-      draw(false);
-      report('ready');
-    });
+    settle('ready');
   }
 
   if (document.readyState === 'complete') ready();
