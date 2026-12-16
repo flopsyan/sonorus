@@ -34,12 +34,18 @@
 
   function step() {
     // One page is the viewport, gap included - what the column rule in reader.css adds up to.
-    return window.innerWidth;
+    // The body's width, not innerWidth: that one is rounded, and the slide drifted a bit per page.
+    return body.getBoundingClientRect().width || window.innerWidth;
   }
 
   function measure() {
-    var width = body.scrollWidth;
-    pages = Math.max(1, Math.round(width / step()));
+    // Up to where the text really reaches. body.scrollWidth shrank with the slide in quirks
+    // mode (a chapter without a doctype) and the WebView did not always recompute it after
+    // one, so a chapter measured on page p came out p pages short.
+    var range = document.createRange();
+    range.selectNodeContents(body);
+    var right = range.getBoundingClientRect().right - body.getBoundingClientRect().left;
+    pages = Math.max(1, Math.floor((right - 1) / step()) + 1);
     measured = true;
     if (page > pages - 1) page = pages - 1;
   }
