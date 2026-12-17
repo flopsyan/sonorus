@@ -1,5 +1,7 @@
 # Sonorus
 
+Dieses Projekt ist gevibecodet: Der Code wurde mit KI (Claude Code) geschrieben.
+
 Selbst gehosteter Mediaplayer für die eigene Sammlung: Musik, Podcasts,
 Hörbücher, Hörspiele, E-Books, Filme und Serien. Läuft im Browser, als
 [Android-App](https://github.com/flopsyan/sonorus-android), als
