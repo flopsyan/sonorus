@@ -11,6 +11,7 @@ import { scanOnStart } from './lib/scanner.js';
 import { probeFfmpeg } from './lib/transcode.js';
 import { hwEncode } from './lib/media.js';
 import { unexpected } from './lib/errors.js';
+import { gzipJson } from './lib/compress.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
@@ -76,7 +77,7 @@ app.use((req, res, next) => {
 app.use(attachAuth);
 
 // Routes
-app.use('/api', apiRouter);
+app.use('/api', gzipJson, apiRouter);
 app.use('/', pagesRouter);
 
 // 404
