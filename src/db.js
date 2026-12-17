@@ -72,6 +72,9 @@ const db = new Database(dbPath);
 
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
+// Room for the whole database (63 MB with 13,000 songs). With the default 2 MB every list
+// re-read the tracks table from the OS, and a count over it took 12 ms instead of 1.7.
+db.pragma('cache_size = -131072');
 
 // --- Accounts and key/value meta --------------------------------------------
 db.exec(`
