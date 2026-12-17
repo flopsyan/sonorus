@@ -4,7 +4,6 @@
 
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 
@@ -101,7 +100,7 @@ const running = new Map();
 export async function ensure(track, profile) {
   if (!willTranscode(track, profile)) return null;
   const target = pathFor(track, profile);
-  if (fs.existsSync(target)) {
+  if (await exists(target)) {
     touch(target);
     return target;
   }
@@ -109,8 +108,12 @@ export async function ensure(track, profile) {
   if (running.has(key)) return running.get(key);
 
   const job = (async () => {
-    await encode(track.path, target, profile);
-    evictIfNeeded();
+    const size = await encode(track.path, target, profile);
+    if (tally) {
+      tally.files += 1;
+      tally.bytes += size;
+    }
+    await evictIfNeeded();
     return target;
   })().finally(() => running.delete(key));
 
@@ -140,6 +143,7 @@ async function encode(source, target, profile) {
     const { size } = await fsp.stat(temp);
     if (!size) throw new Error('ffmpeg produced an empty file');
     await fsp.rename(temp, target);
+    return size;
   } catch (err) {
     await fsp.rm(temp, { force: true });
     throw err;
@@ -180,21 +184,15 @@ let evicting = false;
  * Drops the least recently used entries until under the cap, never one used within
  * [KEEP_RECENT_MS], so a resumed download keeps reading one single encode.
  */
-function evictIfNeeded() {
+async function evictIfNeeded() {
   if (!maxBytes || evicting) return;
+  if (tally && tally.bytes <= maxBytes) return;
   evicting = true;
   try {
     const cutoff = Date.now() - KEEP_RECENT_MS;
-    const entries = [];
-    let total = 0;
-    for (const name of fs.readdirSync(transcodeDir)) {
-      if (name.endsWith('.tmp')) continue;
-      const full = path.join(transcodeDir, name);
-      const stat = fs.statSync(full, { throwIfNoEntry: false });
-      if (!stat || !stat.isFile()) continue;
-      total += stat.size;
-      entries.push({ full, size: stat.size, used: stat.atimeMs || stat.mtimeMs });
-    }
+    const entries = await listCache();
+    let total = entries.reduce((sum, entry) => sum + entry.size, 0);
+    tally = { files: entries.length, bytes: total, countedAt: Date.now() };
     if (total <= maxBytes) return;
 
     entries.sort((a, b) => a.used - b.used);
@@ -202,8 +200,10 @@ function evictIfNeeded() {
       if (total <= maxBytes) break;
       if (entry.used > cutoff) continue;
       try {
-        fs.unlinkSync(entry.full);
+        await fsp.unlink(entry.full);
         total -= entry.size;
+        tally.files -= 1;
+        tally.bytes -= entry.size;
       } catch {
         // Gone already, or in use on a platform that says so. Either is fine.
       }
@@ -215,22 +215,73 @@ function evictIfNeeded() {
   }
 }
 
-/** What the settings page shows about the cache. */
-export function cacheStats() {
-  let files = 0;
-  let bytes = 0;
+function exists(file) {
+  return fsp.access(file).then(
+    () => true,
+    () => false
+  );
+}
+
+// Asynchronous and 32 at a time: the cache sits on the NAS, and walking its 14,000 files
+// with statSync held the whole server for ten seconds (2026-12-17).
+async function listCache() {
+  let dirents;
   try {
-    for (const name of fs.readdirSync(transcodeDir)) {
-      if (name.endsWith('.tmp')) continue;
-      const stat = fs.statSync(path.join(transcodeDir, name), { throwIfNoEntry: false });
-      if (!stat || !stat.isFile()) continue;
-      files += 1;
-      bytes += stat.size;
-    }
+    dirents = await fsp.readdir(transcodeDir, { withFileTypes: true });
   } catch {
-    // No directory yet is an empty cache, not an error.
+    return []; // No directory yet is an empty cache, not an error.
   }
-  return { files, bytes, maxBytes, dir: transcodeDir };
+  const names = dirents
+    .filter((d) => !d.isDirectory() && !d.name.endsWith('.tmp'))
+    .map((d) => path.join(transcodeDir, d.name));
+  const entries = [];
+  for (let i = 0; i < names.length; i += 32) {
+    const batch = await Promise.all(
+      names.slice(i, i + 32).map((full) => fsp.stat(full).then((stat) => ({ full, stat }), () => null))
+    );
+    for (const item of batch) {
+      if (!item || !item.stat.isFile()) continue;
+      entries.push({ full: item.full, size: item.stat.size, used: item.stat.atimeMs || item.stat.mtimeMs });
+    }
+  }
+  return entries;
+}
+
+// The cache's size as last counted, kept up to date by encodes and evictions.
+let tally = null;
+let counting = null;
+const RECOUNT_MS = 60 * 60 * 1000;
+
+function recount() {
+  if (!counting) {
+    counting = listCache()
+      .then((entries) => {
+        tally = {
+          files: entries.length,
+          bytes: entries.reduce((sum, entry) => sum + entry.size, 0),
+          countedAt: Date.now(),
+        };
+      })
+      .catch(() => {})
+      .finally(() => {
+        counting = null;
+      });
+  }
+  return counting;
+}
+
+/**
+ * What the settings page shows about the cache. Never walks the folder on the request;
+ * `files` and `bytes` are null until the first count has finished.
+ */
+export function cacheStats() {
+  if (!tally || Date.now() - tally.countedAt > RECOUNT_MS) recount();
+  return {
+    files: tally ? tally.files : null,
+    bytes: tally ? tally.bytes : null,
+    maxBytes,
+    dir: transcodeDir,
+  };
 }
 
 /**
@@ -247,6 +298,7 @@ export async function probeFfmpeg() {
   try {
     await run(['-hide_banner', '-loglevel', 'error', '-version']);
     ffmpegReady = true;
+    recount();
   } catch (err) {
     ffmpegReady = false;
     console.warn(
@@ -293,7 +345,8 @@ export async function pregenerate(tracks, profile = PROFILES.opus128, onProgress
   });
 
   // Past the cap every encode only evicts an earlier one, which the next scan encodes again.
-  let used = maxBytes ? cacheStats().bytes : 0;
+  if (maxBytes && !tally) await recount();
+  let used = maxBytes && tally ? tally.bytes : 0;
   try {
     for (const track of tracks) {
       if (maxBytes && used >= maxBytes) break;
@@ -304,7 +357,7 @@ export async function pregenerate(tracks, profile = PROFILES.opus128, onProgress
         continue;
       }
       const target = pathFor(track, profile);
-      if (fs.existsSync(target)) {
+      if (await exists(target)) {
         batch.skipped += 1;
         batch.done += 1;
         if (onProgress) onProgress(batch.done, batch.total);
@@ -312,7 +365,7 @@ export async function pregenerate(tracks, profile = PROFILES.opus128, onProgress
       }
       try {
         const file = await ensure(track, profile);
-        if (file) used += fs.statSync(file, { throwIfNoEntry: false })?.size || 0;
+        if (file) used += (await fsp.stat(file).catch(() => null))?.size || 0;
       } catch (err) {
         batch.failed += 1;
         console.warn(

@@ -937,7 +937,8 @@ const AUDIO_MIME = {
 router.get('/stream/:id', async (req, res) => {
   const track = streamTrack(id(req.params.id));
   if (!track || !track.path) return fail(res, 'not_found', 'track');
-  if (!fs.existsSync(track.path)) return fail(res, 'not_found', 'file');
+  const present = await fs.promises.access(track.path).then(() => true, () => false);
+  if (!present) return fail(res, 'not_found', 'file');
 
   const profile = profileOf(req.query.q);
   let file = track.path;
