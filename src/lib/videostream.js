@@ -52,7 +52,13 @@ export function videoPlayable(v, caps) {
   return (caps.video || []).includes(v.codec);
 }
 
+// Dolby is the surround a TV is known to pass on to the receiver (AAC arrives as stereo
+// PCM), so it asks (`caps.surround`) for any other surround sound as E-AC-3.
+const DOLBY = new Set(['ac3', 'eac3']);
+const surround = (a, caps) => !!caps.surround && !!a && a.channels > 2;
+
 export function audioPlayable(a, caps) {
+  if (surround(a, caps) && !DOLBY.has(a.codec)) return false;
   return !a || BROWSER_AUDIO.has(a.codec) || (caps.audio || []).includes(a.codec);
 }
 
@@ -94,7 +100,7 @@ export async function planPlayback(video, absPath, { audioIndex, langs, start = 
   const query = new URLSearchParams({
     start: String(Math.round(offset * 1000) / 1000),
     vc: copy ? 'copy' : 'h264',
-    ...(audio ? { audio: String(audio.index), ac: soundCopy ? 'copy' : 'aac' } : {}),
+    ...(audio ? { audio: String(audio.index), ac: soundCopy ? 'copy' : surround(audio, caps) ? 'eac3' : 'aac' } : {}),
   });
   return {
     ...base,
@@ -191,6 +197,8 @@ function streamArgs(video, absPath, { start, vc, audio, ac }) {
   }
   if (a) {
     if (ac === 'copy') args.push('-c:a', 'copy');
+    // ffmpeg's E-AC-3 encoder takes at most 5.1 and 48 kHz.
+    else if (ac === 'eac3') args.push('-c:a', 'eac3', '-b:a', '640k', ...(a.channels > 6 ? ['-ac', '6'] : []), '-ar', '48000');
     else args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2');
   }
   args.push(

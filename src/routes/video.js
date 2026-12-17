@@ -52,6 +52,7 @@ function readCaps(caps = {}) {
     vp9: !!caps.vp9,
     hevcMkv: !!caps.hevcMkv,
     tracks: !!caps.tracks,
+    surround: !!caps.surround,
     video: names(caps.video),
     audio: names(caps.audio),
   };
@@ -222,7 +223,7 @@ router.get('/videos/:id/stream', (req, res) => {
     start: Math.max(0, Number(req.query.start) || 0),
     vc: req.query.vc === 'copy' ? 'copy' : 'h264',
     audio,
-    ac: req.query.ac === 'copy' ? 'copy' : 'aac',
+    ac: ['copy', 'eac3'].includes(req.query.ac) ? req.query.ac : 'aac',
     userId: req.user.id,
   });
 });
