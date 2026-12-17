@@ -163,6 +163,8 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     dragging: false,
     destroyed: false,
     failed: 0,
+    // The force of the running stream: what failed as it is fails again after a seek.
+    force: null,
     recoveredAt: 0,
     frame: 0,
     plan: null,
@@ -206,6 +208,7 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
       return;
     }
     if (seq !== s.loadSeq || s.destroyed) return;
+    s.force = force || null;
     s.mode = plan.mode;
     s.audio = plan.audio;
     s.plan = plan;
@@ -297,7 +300,7 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
       s.pending = target;
       clearTimeout(s.pendingTimer);
       const paused = video.paused && !video.ended;
-      s.pendingTimer = setTimeout(() => load(target, { paused }), 350);
+      s.pendingTimer = setTimeout(() => load(target, { paused, force: s.force }), 350);
     }
     paint(true);
     save();
@@ -910,7 +913,7 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     // plays out its buffer and fails. That is picked up where it was, not converted.
     if (video.error.code === 2 && s.mode !== 'direct' && Date.now() - s.recoveredAt > 10_000) {
       s.recoveredAt = Date.now();
-      load(now(), { paused: video.paused, resume: true });
+      load(now(), { paused: video.paused, resume: true, force: s.force });
       return;
     }
     s.failed += 1;
@@ -952,7 +955,11 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     el.classList.add('show-ui');
   });
   video.addEventListener('waiting', () => el.classList.add('is-loading'));
-  video.addEventListener('playing', () => el.classList.remove('is-loading', 'is-skipping'));
+  video.addEventListener('playing', () => {
+    el.classList.remove('is-loading', 'is-skipping');
+    // Failures count per attempt, or a few unrelated ones in a long film end in the error.
+    s.failed = 0;
+  });
   video.addEventListener('canplay', () => el.classList.remove('is-loading'));
   video.addEventListener('seeked', () => el.classList.remove('is-loading', 'is-skipping'));
   video.addEventListener('ended', onEnded);
