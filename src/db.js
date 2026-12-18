@@ -535,6 +535,9 @@ db.exec(`
 // Must stand below the ebooks CREATE TABLE: above it, a fresh database dies on "no such table".
 // Locked so a correction survives the next scan of an EPUB with the wrong year.
 addColumn('ebooks', 'date_locked', 'INTEGER NOT NULL DEFAULT 0');
+// Characters per spine document as JSON, so a list view can weigh progress by text without
+// unzipping the book. Written when the book is opened; '' until then.
+addColumn('ebooks', 'lengths', "TEXT NOT NULL DEFAULT ''");
 
 // --- Films and series ---------------------------------------------------------
 // A title is one folder under movies/ or shows/, and the folder is its identity; TMDB only adds

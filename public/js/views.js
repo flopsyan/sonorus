@@ -974,7 +974,8 @@ export const audiodrama = (params) => spokenBook(params, 'drama');
 function ebookSub(b) {
   if (b.progress.finished) return `${b.author} · gelesen`;
   if (b.progress.started) {
-    return `${b.author} · noch ${Math.max(0, Math.round((1 - b.progress.read) * 100))} %`;
+    // Floored like the book page's figure, so the two add up to 100, as on the phone.
+    return `${b.author} · noch ${100 - Math.floor(b.progress.read * 100)} %`;
   }
   return `${b.author} · ${fmt.plural(b.documents, 'Kapitel', 'Kapitel')}`;
 }
@@ -1067,7 +1068,7 @@ export async function ebookAuthor(params) {
 
 export async function ebook(params) {
   const { book } = await api.ebook(params.id);
-  const read = Math.round((book.progress.read || 0) * 100);
+  const read = Math.floor((book.progress.read || 0) * 100);
 
   return {
     title: book.title,

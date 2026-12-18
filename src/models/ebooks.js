@@ -38,13 +38,25 @@ const shapeBook = (row) =>
     : null;
 
 const selectProgress = db.prepare(
-  'SELECT doc, ratio, finished, updated_at AS touchedAt FROM ebook_progress WHERE user_id = ? AND ebook_id = ?'
+  `SELECT p.doc, p.ratio, p.finished, p.updated_at AS touchedAt, b.lengths
+     FROM ebook_progress p JOIN ebooks b ON b.id = p.ebook_id
+    WHERE p.user_id = ? AND p.ebook_id = ?`
 );
 
 /**
- * Where the reader stopped. The share counts documents, roughly a chapter each, because
- * counting characters would mean unzipping the whole book to answer a list view.
+ * How far through the book, weighted by text like the reader's footer: counted by documents,
+ * a cover or a contents page weighs as much as a chapter. Without stored lengths (a book not
+ * opened since they were added) it falls back to counting documents.
  */
+function shareOf(stored, documents, doc, ratio) {
+  const lengths = stored ? JSON.parse(stored) : [];
+  const sum = lengths.length === documents ? lengths.reduce((a, b) => a + b, 0) : 0;
+  if (!sum) return Math.min(1, (doc + ratio) / documents);
+  const before = lengths.slice(0, doc).reduce((a, b) => a + b, 0);
+  return Math.min(1, (before + lengths[doc] * ratio) / sum);
+}
+
+/** Where the reader stopped. */
 function placeIn(row, userId) {
   const progress = selectProgress.get(userId, row.id);
   const total = Math.max(1, row.documents || 1);
@@ -57,7 +69,7 @@ function placeIn(row, userId) {
     finished,
     started: !!progress && (doc > 0 || ratio > 0 || finished),
     // 1 for a finished book however far into the last document it was left.
-    read: finished ? 1 : Math.min(1, (doc + ratio) / total),
+    read: finished ? 1 : shareOf(progress && progress.lengths, total, doc, ratio),
     touchedAt: progress ? progress.touchedAt : '',
   };
 }
@@ -143,7 +155,7 @@ export function continueBooks(userId, limit = 12) {
  * only with the file, and the zip directory is a few kilobytes.
  */
 export function getBook(id, userId) {
-  const row = db.prepare(`SELECT ${BOOK_ROW}, b.path ${BOOK_FROM} WHERE b.id = ?`).get(id);
+  const row = db.prepare(`SELECT ${BOOK_ROW}, b.path, b.lengths ${BOOK_FROM} WHERE b.id = ?`).get(id);
   const book = shapeBook(row);
   if (!book || !fs.existsSync(row.path)) return null;
 
@@ -167,6 +179,11 @@ export function getBook(id, userId) {
   } catch {
     // A file that cannot be opened still has a row worth showing; the reader
     // is what will say so.
+  }
+  // Kept for placeIn, which answers the list views without opening the file.
+  const counted = JSON.stringify(lengths);
+  if (lengths.length && row.lengths !== counted) {
+    db.prepare('UPDATE ebooks SET lengths = ? WHERE id = ?').run(counted, book.id);
   }
   return { ...book, chapters, spine, lengths, progress: placeIn(book, userId) };
 }
