@@ -102,10 +102,14 @@ music/
 podcasts/
   Sendung/
     #001 Folge.mp3
-audiobooks/                     audiodramas/ und ebooks/ genauso
+audiobooks/                     audiodramas/ genauso
   Autor/
     Buch/
       01 - Teil 1.mp3
+ebooks/
+  Autor/
+    Buch/
+      Buch.epub                 nur EPUB
 videos/
   movies/
     Film (1999)/
