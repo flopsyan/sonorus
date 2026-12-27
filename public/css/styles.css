@@ -1059,6 +1059,10 @@ a.chip .num { font-size: 0.75rem; font-weight: 500; color: var(--text-faint); }
 .card-title { display: block; font-size: 0.9rem; font-weight: 600; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-sub { display: block; font-size: 0.8rem; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card.round .card-title, .card.round .card-sub { text-align: center; }
+.card-sub.with-year, .list-sub.with-year { display: flex; }
+.sub-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* pre keeps the space before the dot, which a flex item would drop. */
+.sub-year { flex: none; white-space: pre; }
 
 .card-play {
   position: absolute; right: 9px; bottom: 9px;
