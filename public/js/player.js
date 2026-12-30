@@ -6,11 +6,17 @@ import { api, mediaFailure } from './api.js';
 import { toast } from './ui.js';
 import { spreadByArtist } from './shuffle.js';
 import { streamUrl } from './quality.js';
+import * as loudness from './loudness.js';
 
 /** What interpret a position in the queue belongs to, for the spread. */
 const artistAt = (i) => state.queue[i]?.artist;
 
-const audio = document.getElementById('audio');
+// Two elements taking turns, so the next song is loaded and running the moment this one ends.
+// `audio` is always the one being heard and carries the id; events of the other are ignored.
+let audio = document.getElementById('audio');
+let spare = audio.cloneNode();
+spare.removeAttribute('id');
+audio.after(spare);
 
 export const state = {
   queue: [],
@@ -85,6 +91,8 @@ export function orderedQueue() {
 let audioCtx = null;
 let analyser = null;
 let graphUnavailable = false;
+// One gain per element: at the changeover both sound for a moment, each at its own level.
+const gains = new Map();
 
 async function ensureGraph() {
   if (audioCtx || graphUnavailable) return;
@@ -101,14 +109,19 @@ async function ensureGraph() {
       graphUnavailable = true;
       return;
     }
-    const source = ctx.createMediaElementSource(audio);
     const node = ctx.createAnalyser();
     node.fftSize = 128;
     node.smoothingTimeConstant = 0.75;
-    source.connect(node);
     node.connect(ctx.destination);
+    for (const element of [audio, spare]) {
+      const gain = ctx.createGain();
+      ctx.createMediaElementSource(element).connect(gain);
+      gain.connect(node);
+      gains.set(element, gain);
+    }
     audioCtx = ctx;
     analyser = node;
+    applyLevel(audio, currentTrack(), state.pos);
   } catch {
     graphUnavailable = true;
   }
@@ -121,6 +134,33 @@ export function levels() {
   const data = new Uint8Array(analyser.frequencyBinCount);
   analyser.getByteFrequencyData(data);
   return data;
+}
+
+// --- Loudness ---------------------------------------------------------------
+
+const levelOf = new WeakMap();
+
+// Sets how loud one element plays the track at [pos]. Without Web Audio only the element's own
+// volume is left, which can turn a song down but not up.
+function applyLevel(element, track, pos) {
+  const near = [state.queue[state.order[pos - 1]], state.queue[state.order[pos + 1]]];
+  const db = track ? loudness.gainOf(track, loudness.current(), loudness.inAlbumOrder(track, near, state.shuffle)) : 0;
+  levelOf.set(element, 10 ** (db / 20));
+  applyVolume(element);
+}
+
+function applyVolume(element) {
+  const level = levelOf.get(element) ?? 1;
+  const gain = gains.get(element);
+  if (gain) gain.gain.value = level;
+  element.volume = gain ? state.volume : Math.min(1, state.volume * level);
+  element.muted = state.muted;
+}
+
+/** After the setting changed: heard at once, not from the next song on. */
+export function relevel() {
+  applyLevel(audio, currentTrack(), state.pos);
+  dropSpare();
 }
 
 // --- Persistence ------------------------------------------------------------
@@ -206,8 +246,7 @@ export async function restore(prefs) {
   state.muted = !!saved.muted;
   state.shuffle = !!saved.shuffle;
   state.repeat = ['off', 'all', 'one'].includes(saved.repeat) ? saved.repeat : 'off';
-  audio.volume = state.volume;
-  audio.muted = state.muted;
+  applyVolume(audio);
   if (state.volume > 0) lastAudible = state.volume;
 
   let stored = null;
@@ -374,7 +413,13 @@ function load(track, autoplay, startAt = 0) {
   // the episode's saved resume point: it describes this very session.
   const at = startAt || (isSpoken(track) ? track.resumeAt || 0 : 0);
   armProgress(track, at);
-  audio.src = streamUrl(track.id);
+  if (ready && ready.id === track.id && ready.url === streamUrl(track.id) && !at) takeSpare();
+  else {
+    dropSpare();
+    audio.src = streamUrl(track.id);
+  }
+  applyLevel(audio, track, state.pos);
+  applySpeed();
   seekWhenOpen(at > 0 ? () => (audio.currentTime = Math.min(at, audio.duration || at)) : null);
   state.duration = track.duration || 0;
   state.currentTime = at;
@@ -385,6 +430,69 @@ function load(track, autoplay, startAt = 0) {
   updatePositionState(true);
   if (autoplay) start();
   else emit();
+}
+
+// --- The changeover ---------------------------------------------------------
+// The next song is loaded into the spare element shortly before this one ends and started on a
+// timer: `ended` arrives late, and opening a file only then is an audible hole.
+
+const PRELOAD_AT = 20; // seconds before the end
+// How long play() takes until a loaded element is heard, so it is called that much early.
+const START_LEAD = 0.015;
+
+let ready = null; // { id, url } of what the spare holds
+let handOver = null;
+
+// What plays when this one ends by itself. Null where that is not known yet or not another
+// file: a repeated song, the end of the queue, the fresh deal of a shuffled repeat.
+function following() {
+  if (state.repeat === 'one') return null;
+  if (state.pos + 1 < state.order.length) return state.pos + 1;
+  return state.repeat === 'all' && !state.shuffle && state.order.length > 1 ? 0 : null;
+}
+
+function prepareNext() {
+  const left = (audio.duration - audio.currentTime) / audio.playbackRate;
+  if (audio.paused || !Number.isFinite(left)) return;
+  const pos = following();
+  const track = pos === null ? null : state.queue[state.order[pos]];
+  if (!track || (isSpoken(track) && track.resumeAt)) return dropSpare();
+  if (left > PRELOAD_AT) return;
+  const url = streamUrl(track.id);
+  if (!ready || ready.id !== track.id || ready.url !== url) {
+    dropSpare();
+    ready = { id: track.id, url };
+    spare.preload = 'auto';
+    spare.src = url;
+    applyLevel(spare, track, pos);
+  }
+  clearTimeout(handOver);
+  if (left > 2) return;
+  handOver = setTimeout(() => {
+    const rest = (audio.duration - audio.currentTime) / audio.playbackRate;
+    if (!ready || audio.paused || rest > 0.2 || spare.readyState < 3) return;
+    listened += rest;
+    completeEpisode();
+    next(false);
+  }, Math.max(0, (left - START_LEAD) * 1000));
+}
+
+function dropSpare() {
+  clearTimeout(handOver);
+  if (!ready) return;
+  ready = null;
+  spare.removeAttribute('src');
+  spare.load();
+}
+
+// The old element is left to play its last few milliseconds; its file goes with the next preload.
+function takeSpare() {
+  clearTimeout(handOver);
+  ready = null;
+  [audio, spare] = [spare, audio];
+  spare.removeAttribute('id');
+  audio.id = 'audio';
+  if (spare.currentTime < spare.duration - 0.5) spare.pause();
 }
 
 async function start() {
@@ -647,6 +755,8 @@ function stop() {
   audio.pause();
   audio.currentTime = 0;
   state.playing = false;
+  // Played again from here, an episode still has to note where it is left.
+  armProgress(currentTrack(), 0);
   emit();
 }
 
@@ -670,6 +780,84 @@ export const SKIP_SECONDS = 15;
  */
 export function skipBy(seconds) {
   seekToTime((audio.currentTime || 0) + seconds);
+}
+
+// --- Speed ------------------------------------------------------------------
+// Spoken word only, and per device like the quality.
+
+export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEED_KEY = 'sonorus-speed';
+
+export function speed() {
+  let saved = 1;
+  try {
+    saved = Number(localStorage.getItem(SPEED_KEY));
+  } catch {
+    // Storage disabled: normal speed.
+  }
+  return SPEEDS.includes(saved) ? saved : 1;
+}
+
+export function setSpeed(value) {
+  try {
+    localStorage.setItem(SPEED_KEY, String(value));
+  } catch {
+    // Nothing to do.
+  }
+  applySpeed();
+  updatePositionState(true);
+  emit();
+}
+
+// Both rates, because opening another file goes back to the default one.
+function applySpeed() {
+  const rate = isSpoken(currentTrack()) ? speed() : 1;
+  audio.defaultPlaybackRate = rate;
+  audio.playbackRate = rate;
+}
+
+/**
+ * Marks the running episode, or the whole running book, as heard and goes on to what comes after
+ * it. Answers a function that takes it back, or null when nothing spoken plays.
+ */
+export async function markHeard() {
+  const track = currentTrack();
+  if (!isSpoken(track)) return null;
+  const at = audio.currentTime || state.currentTime || 0;
+  const pos = state.pos;
+  const book = track.audiobookId;
+  const base = track.bookKind === 'drama' ? 'audiodramas' : 'audiobooks';
+  const behind = new Set(
+    state.order.slice(0, pos).map((i) => state.queue[i]).filter((t) => book && t.audiobookId === book).map((t) => t.id)
+  );
+  if (book) await api.setBookHeard(base, book, true);
+  else await api.saveProgress(track.id, { position: 0, completed: true });
+  if (currentTrack() !== track) return null;
+
+  // Cleared first, or leaving the track would write its position over the mark.
+  progressTrack = null;
+  for (const other of state.queue) {
+    if (book ? other.audiobookId === book : other.id === track.id) {
+      Object.assign(other, { position: 0, completed: true, resumeAt: 0 });
+    }
+  }
+  const after = state.order.findIndex((i, n) => n > pos && (!book || state.queue[i].audiobookId !== book));
+  if (after < 0) stop();
+  else jumpTo(after);
+
+  return async () => {
+    if (book) {
+      await api.setBookHeard(base, book, false);
+      // That empties every part; the ones before this place were behind the listener already.
+      for (const part of state.queue) if (part.audiobookId === book) part.completed = behind.has(part.id);
+      for (const id of behind) await api.saveProgress(id, { position: 0, completed: true });
+    }
+    // Last, because the part written last is where the book goes on.
+    await api.saveProgress(track.id, { position: Math.floor(at), completed: false });
+    applyEpisodeProgress(track.id, at, false);
+    const back = state.order.findIndex((i) => state.queue[i] === track);
+    if (back >= 0) jumpTo(back, at);
+  };
 }
 
 // --- Queue edits ------------------------------------------------------------
@@ -744,6 +932,7 @@ export function moveInQueue(from, to) {
 export function clearQueue() {
   flushProgress();
   armProgress(null, 0);
+  dropSpare();
   audio.pause();
   audio.removeAttribute('src');
   audio.load();
@@ -805,14 +994,12 @@ let lastAudible = 1;
 
 export function setVolume(value) {
   state.volume = Math.max(0, Math.min(1, value));
-  audio.volume = state.volume;
   if (state.volume > 0) {
     lastAudible = state.volume;
-    if (state.muted) {
-      state.muted = false;
-      audio.muted = false;
-    }
+    state.muted = false;
   }
+  applyVolume(audio);
+  applyVolume(spare);
   savePrefs();
   emit();
 }
@@ -835,8 +1022,8 @@ export function toggleMute() {
     lastAudible = state.volume;
     state.muted = true;
   }
-  audio.muted = state.muted;
-  audio.volume = state.volume;
+  applyVolume(audio);
+  applyVolume(spare);
   savePrefs();
   emit();
 }
@@ -850,7 +1037,9 @@ export function reopenAtCurrentQuality() {
   if (!track) return;
   const at = audio.currentTime || 0;
   const wasPlaying = !audio.paused;
+  dropSpare();
   audio.src = streamUrl(track.id);
+  applySpeed();
   seekWhenOpen(() => {
     audio.currentTime = Math.min(at, audio.duration || at);
     if (wasPlaying) audio.play().catch(() => {});
@@ -1008,14 +1197,22 @@ export function reclaimMediaSession() {
 
 // --- Audio element events ---------------------------------------------------
 
-audio.addEventListener('play', () => {
+function on(type, handler) {
+  for (const element of [audio, spare]) {
+    element.addEventListener(type, () => {
+      if (element === audio) handler();
+    });
+  }
+}
+
+on('play', () => {
   state.playing = true;
   setPlaybackState('playing');
   updatePositionState(true);
   emit();
 });
 
-audio.addEventListener('pause', () => {
+on('pause', () => {
   state.playing = false;
   setPlaybackState('paused');
   // Pausing is the most common way to leave an episode, so it is the moment
@@ -1029,9 +1226,9 @@ audio.addEventListener('pause', () => {
   emit();
 });
 
-audio.addEventListener('seeked', () => updatePositionState(true));
+on('seeked', () => updatePositionState(true));
 
-audio.addEventListener('timeupdate', () => {
+on('timeupdate', () => {
   state.currentTime = audio.currentTime;
   if (audio.buffered.length) {
     state.buffered = audio.buffered.end(audio.buffered.length - 1);
@@ -1040,11 +1237,13 @@ audio.addEventListener('timeupdate', () => {
   // Time really spent listening: the step between two timeupdates, but only
   // when it looks like playback. A jump (seeking) or a step backwards is not
   // listening time.
-  const step = audio.currentTime - lastTick;
+  // Divided by the speed: an hour of a book at double speed is half an hour spent.
+  const step = (audio.currentTime - lastTick) / audio.playbackRate;
   if (step > 0 && step < 2) listened += step;
   lastTick = audio.currentTime;
   updatePositionState();
   followChapter();
+  prepareNext();
 
   // Seeking counts as much as playing on, hence the absolute difference: a jump
   // backwards has to be written down too, or the app reopens further along than
@@ -1097,13 +1296,13 @@ window.addEventListener('pagehide', () => {
   saveTime();
 });
 
-audio.addEventListener('durationchange', () => {
+on('durationchange', () => {
   if (Number.isFinite(audio.duration)) state.duration = audio.duration;
   updatePositionState(true);
   emit();
 });
 
-audio.addEventListener('ended', () => {
+on('ended', () => {
   // Running to the end is what "gehört" means. Recorded before the queue moves
   // on, because next() loads the following track and that flushes a position.
   completeEpisode();
@@ -1113,11 +1312,11 @@ audio.addEventListener('ended', () => {
 // Tracks in a row that would not play. Once it is the whole queue, skipping on
 // would only go round in circles.
 let failedInRow = 0;
-audio.addEventListener('playing', () => {
+on('playing', () => {
   failedInRow = 0;
 });
 
-audio.addEventListener('error', async () => {
+on('error', async () => {
   const src = audio.getAttribute('src');
   const track = currentTrack();
   if (!src || !track) return;

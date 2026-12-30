@@ -1,6 +1,7 @@
 // Reading the video library for the pages and the player, and what one account
 // does with it: positions, watched marks and time watched.
 
+import { isPicture } from '../lib/picturesubs.js';
 import path from 'node:path';
 
 import db, { movieRoot, showRoot } from '../db.js';
@@ -397,7 +398,8 @@ export function videoRow(id) {
 }
 
 /** Everything the player needs to start one video and to know what follows. */
-export function playerInfo(id, userId) {
+/** [pictures] is set by clients that can draw picture subtitles; the others never hear of them. */
+export function playerInfo(id, userId, { pictures = false } = {}) {
   const v = videoRow(id);
   if (!v) return null;
   const t = db.prepare('SELECT * FROM video_titles WHERE id = ?').get(v.title_id);
@@ -422,6 +424,11 @@ export function playerInfo(id, userId) {
     still: art(v.still),
     duration: v.duration,
     progress: progressShape(p, v.duration),
+    // Seconds, null where nothing was found (see markers.js).
+    intro: v.intro_end === null ? null : { start: v.intro_start, end: v.intro_end },
+    // Never later than the half minute the card had before there were credits: where they begin over
+    // the picture, only their black end is found.
+    credits: v.credits_start === null ? null : Math.min(v.credits_start, Math.max(0, v.duration - 30)),
     audio: (streams.audio || []).map((a) => ({
       index: a.index, codec: a.codec, lang: a.lang, title: a.title, channels: a.channels, default: a.default,
     })),
@@ -429,10 +436,9 @@ export function playerInfo(id, userId) {
       ...json(v.subtitles, []).map((s, i) => ({
         key: `x${i}`, lang: s.lang, title: '', forced: s.forced, sdh: s.sdh, supported: true, external: true,
       })),
-      // Bitmap tracks (PGS, DVD) are left out until a client can show them: Florian
-      // found the greyed-out rows noisy (2026-10-27). The clients still handle them.
-      ...(streams.subs || []).filter((s) => s.text).map((s) => ({
-        key: `s${s.index}`, lang: s.lang, title: s.title, forced: s.forced, sdh: !!s.sdh, supported: s.text, external: false,
+      ...(streams.subs || []).filter((s) => s.text || (pictures && isPicture(s.codec))).map((s) => ({
+        key: `s${s.index}`, lang: s.lang, title: s.title, forced: s.forced, sdh: !!s.sdh, supported: true, external: false,
+        picture: !s.text,
       })),
     ],
     next,

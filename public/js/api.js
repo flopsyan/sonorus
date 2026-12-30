@@ -118,7 +118,7 @@ export const api = {
   collections: () => request('GET', '/api/collections'),
   collection: (id) => request('GET', `/api/collections/${id}`),
   person: (id) => request('GET', `/api/people/${id}`),
-  video: (id) => request('GET', `/api/videos/${id}`),
+  video: (id) => request('GET', `/api/videos/${id}?pictures=1`),
   videoPlan: (id, body) => request('POST', `/api/videos/${id}/plan`, body),
   videoPlayback: (id) => request('GET', `/api/videos/${id}/playback`),
   videoSubtitles: (id, key) => request('GET', `/api/videos/${id}/subtitles/${key}`),

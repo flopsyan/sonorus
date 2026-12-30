@@ -106,6 +106,7 @@ function template(info, heading) {
           </div>`
         : ''
     }
+    <button type="button" class="btn vp-skip" data-vp="skip-intro" hidden>Intro überspringen ${icon('skip-forward', 16)}</button>
     <div class="vp-end" hidden>
       <span class="rack-label">Zu Ende</span>
       <h2>${esc(info.title.title)}</h2>
@@ -133,6 +134,9 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
   const tip = $('.vp-tip');
   const nowEl = el.querySelector('[data-vp-now]');
   const nextCard = $('.vp-next');
+  const skipIntro = $('.vp-skip');
+  // The card for the next episode comes with the credits, or shortly before the end.
+  const nextLead = info.credits ? info.duration - info.credits : NEXT_LEAD;
   const endCard = $('.vp-end');
   const bigPlay = $('.vp-bigplay');
   const volumeRange = $('.vp-volume-range');
@@ -292,7 +296,8 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
   // last key press so holding an arrow does not start twenty ffmpegs.
   function seek(t) {
     const target = clamp(t, 0, Math.max(0, duration - 0.5));
-    if (target < duration - NEXT_LEAD) s.nextDismissed = false;
+    if (target < duration - nextLead) s.nextDismissed = false;
+    s.introSkipped = false;
     endCard.hidden = true;
     if (s.mode === 'direct') {
       video.currentTime = target;
@@ -361,6 +366,7 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     buffer.style.width = `${duration ? clamp(bufferedEnd() / duration, 0, 1) * 100 : 0}%`;
     renderCue(at);
     checkNext(at);
+    checkIntro(at);
   }
 
   // After a jump the last range can lie far ahead of the playhead; only the one it sits in counts.
@@ -418,16 +424,59 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
       }
       return;
     }
-    const active = s.cues.filter((c) => c.s <= at && at <= c.e);
+    const active = s.cues.filter((c) => c.s <= at && at < c.e);
+    if (s.canvas) return renderPictures(active, at);
     const text = active.map((c) => c.t).join('\n');
     if (text === s.cueShown) return;
     s.cueShown = text;
     subsEl.innerHTML = text ? `<span>${cueHtml(text)}</span>` : '';
   }
 
+  // Picture subtitles are drawn where the disc puts them. Their canvas is the full frame of the
+  // disc, so a film cut to its picture sits in the middle of it, bars above and below.
+  function renderPictures(active, at) {
+    const shown = active.map((c) => c.i).join(' ');
+    if (shown === s.cueShown) return;
+    s.cueShown = shown;
+    subsEl.innerHTML = shown ? '<div class="vp-sub-canvas"></div>' : '';
+    if (!shown) return;
+    const box = subsEl.firstChild;
+    placeCanvas(box);
+    for (const c of active) {
+      const image = new Image();
+      image.alt = '';
+      image.src = pictureUrl(c);
+      Object.assign(image.style, {
+        left: `${(c.x / s.canvas.w) * 100}%`, top: `${(c.y / s.canvas.h) * 100}%`,
+        width: `${(c.w / s.canvas.w) * 100}%`, height: `${(c.h / s.canvas.h) * 100}%`,
+      });
+      box.append(image);
+    }
+    // The next line in the cache before it is due.
+    const next = s.cues.find((c) => c.s > at);
+    if (next) new Image().src = pictureUrl(next);
+  }
+
+  const pictureUrl = (cue) => `/api/videos/${info.id}/subtitles/${s.sub}/${cue.i}.png`;
+
+  function placeCanvas(box) {
+    const ratio = (video.videoWidth || 16) / (video.videoHeight || 9);
+    const [ew, eh] = [el.clientWidth, el.clientHeight];
+    const film = ew / eh > ratio ? { w: eh * ratio, h: eh } : { w: ew, h: ew / ratio };
+    // A DVD stores wide and narrow films in the same 720 columns; the film says which it is.
+    const disc = s.canvas.h > 576 ? s.canvas.w / s.canvas.h : ratio > 1.5 ? 16 / 9 : 4 / 3;
+    const w = Math.max(film.w, film.h * disc);
+    const h = w / disc;
+    // Higher than the window when that is shaped like the film: the top may go, not the line.
+    const top = h > eh ? eh - h : (eh - h) / 2;
+    Object.assign(box.style, { width: `${w}px`, height: `${h}px`, left: `${(ew - w) / 2}px`, top: `${top}px` });
+  }
+
   async function setSubtitle(key, { remember = true } = {}) {
     s.sub = key;
     s.cues = [];
+    s.canvas = null;
+    subsEl.classList.remove('is-picture');
     renderCue(now());
     const seq = (s.subSeq += 1);
     const track = info.subtitles.find((x) => x.key === key);
@@ -446,6 +495,8 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
       if (seq !== s.subSeq || s.destroyed) return;
       if (!res.pending) {
         s.cues = res.cues || [];
+        s.canvas = res.canvas || null;
+        subsEl.classList.toggle('is-picture', !!s.canvas);
         if (told) toast('Untertitel sind da.');
         renderCue(now());
         return;
@@ -461,13 +512,13 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
   function defaultSubtitle() {
     const lang = prefs.videoSubLang;
     if (!lang) return null;
-    const usable = info.subtitles.filter((x) => x.supported && (x.lang || 'und') === lang);
+    const usable = info.subtitles.filter((x) => (x.lang || 'und') === lang);
     const pick = usable.find((x) => !x.forced && !x.sdh) || usable[0];
     return pick ? pick.key : null;
   }
 
   function cycleSubtitle() {
-    const usable = info.subtitles.filter((x) => x.supported);
+    const usable = info.subtitles;
     if (!usable.length) return;
     const at = usable.findIndex((x) => x.key === s.sub);
     const next = at + 1 < usable.length ? usable[at + 1].key : null;
@@ -497,8 +548,8 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
       ...info.subtitles.map((x) => {
         const on = x.key === s.sub;
         const label = subtitleLabel(x);
-        const sub = x.supported ? (x.external ? `${label.sub} · Datei` : label.sub) : 'Bild-Untertitel, nicht unterstützt';
-        return `<button type="button" class="vp-option${on ? ' active' : ''}" data-sub="${x.key}"${x.supported ? '' : ' disabled'}>
+        const sub = x.external ? `${label.sub} · Datei` : label.sub;
+        return `<button type="button" class="vp-option${on ? ' active' : ''}" data-sub="${x.key}">
             <span class="vp-check">${on ? icon('check', 16) : ''}</span>
             <span class="vp-option-text"><span>${esc(label.main)}</span><small>${esc(sub)}</small></span>
           </button>`;
@@ -648,13 +699,18 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
 
   // --- The end, and what follows it --------------------------------------------------------
 
+  function checkIntro(at) {
+    const show = !!info.intro && !s.introSkipped && at >= info.intro.start && at < info.intro.end - 1 && s.pending === null;
+    if (skipIntro.hidden === show) skipIntro.hidden = !show;
+  }
+
   function checkNext(at) {
     if (!nextCard || !duration || duration < 120) return;
     const left = duration - at;
-    const show = !s.nextDismissed && left <= NEXT_LEAD && left > 0.3 && s.pending === null;
+    const show = !s.nextDismissed && left <= nextLead && left > 0.3 && s.pending === null;
     if (nextCard.hidden === show) nextCard.hidden = !show;
     if (show) {
-      const frac = autoplayOn() ? clamp(1 - left / NEXT_LEAD, 0, 1) : 0;
+      const frac = autoplayOn() ? clamp(1 - left / nextLead, 0, 1) : 0;
       nextCard.querySelector('.vp-next-fill').style.width = `${frac * 100}%`;
     }
   }
@@ -767,6 +823,11 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
         break;
       case 'next':
         goNext();
+        break;
+      case 'skip-intro':
+        seek(info.intro.end);
+        // A copied stream starts at the key frame before, which can still be in the intro.
+        s.introSkipped = true;
         break;
       case 'credits':
         s.nextDismissed = true;
@@ -971,6 +1032,11 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
   el.addEventListener('pointermove', poke);
   document.addEventListener('keydown', onKey);
   document.addEventListener('fullscreenchange', renderFullscreen);
+  const onResize = () => {
+    const box = $('.vp-sub-canvas');
+    if (box) placeCanvas(box);
+  };
+  window.addEventListener('resize', onResize);
   const onHide = () => {
     save(true);
     reportWatched(true);
@@ -1038,6 +1104,7 @@ export function mountPlayer(el, info, ctx, { start = 0 } = {}) {
     el.removeEventListener('click', onClick);
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('fullscreenchange', renderFullscreen);
+    window.removeEventListener('resize', onResize);
     window.removeEventListener('pagehide', onHide);
     document.body.classList.remove('watching');
     if (document.fullscreenElement && !s.keepFullscreen) document.exitFullscreen().catch(() => {});

@@ -38,6 +38,7 @@ import {
   recordVideoPlay,
   updateVideoPlaySeconds,
 } from '../models/videos.js';
+import { isPicture, pictureCues, pictureOf } from '../lib/picturesubs.js';
 
 const router = express.Router();
 const id = (value) => Number.parseInt(value, 10);
@@ -181,7 +182,7 @@ router.get('/video-meta', (req, res) => {
 // --- Playing ----------------------------------------------------------------------
 
 router.get('/videos/:id', (req, res) => {
-  const info = playerInfo(id(req.params.id), req.user.id);
+  const info = playerInfo(id(req.params.id), req.user.id, { pictures: req.query.pictures === '1' });
   if (!info) return fail(res, 'not_found', 'video');
   res.json({ ok: true, video: info });
 });
@@ -308,10 +309,10 @@ router.get('/videos/:id/subtitles/:key', async (req, res) => {
       const index = id(key.slice(1));
       const streams = JSON.parse(video.streams || '{}');
       const sub = (streams.subs || []).find((s) => s.index === index);
-      if (!sub || !sub.text) return fail(res, 'not_found', 'subtitle');
-      const cues = await embeddedCues(video, file, index);
-      if (!cues) return res.status(202).json({ ok: true, pending: true });
-      return res.json({ ok: true, cues });
+      if (!sub || !(sub.text || isPicture(sub.codec))) return fail(res, 'not_found', 'subtitle');
+      const found = sub.text ? await embeddedCues(video, file, index) : await pictureCues(video, file, sub);
+      if (!found) return res.status(202).json({ ok: true, pending: true });
+      return res.json({ ok: true, ...(sub.text ? { cues: found } : found) });
     }
   } catch (err) {
     console.warn(`Sonorus: subtitles ${key} of video ${video.id} failed:`, err.message);
@@ -319,6 +320,15 @@ router.get('/videos/:id/subtitles/:key', async (req, res) => {
     return res.status(500).json({ ok: false, error: 'subtitle', message });
   }
   return fail(res, 'not_found', 'subtitle');
+});
+
+// One picture of a picture track; the numbers come with its cues. The path carries no version,
+// so a file replaced under the same id must not be answered from the browser's cache for long.
+router.get('/videos/:id/subtitles/:key/:number.png', async (req, res) => {
+  const video = videoRow(id(req.params.id));
+  const image = video && (await pictureOf(video, id(String(req.params.key).slice(1)), Number(req.params.number)));
+  if (!image) return fail(res, 'not_found', 'subtitle');
+  res.set('Cache-Control', 'private, max-age=3600').type('png').send(image);
 });
 
 router.put('/videos/:id/progress', (req, res) => {

@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import * as fmt from './format.js';
 import { esc, art, coverMosaic, mosaic, trackList, episodeList, paintProgress, card, listRow, empty, stars, toast, modal, closeModal, confirmDialog } from './ui.js';
 import * as qualityPref from './quality.js';
+import * as loudnessPref from './loudness.js';
 import { mountReader, readerHtml } from './reading.js';
 
 // --- Shared bits ------------------------------------------------------------
@@ -2190,6 +2191,12 @@ export async function settings(_params, ctx) {
       </div>
 
       <div class="panel">
+        <h2>Lautstärke</h2>
+        <p class="panel-hint">Gleicht laute und leise Songs an, gilt nur für <strong>dieses Gerät</strong>.</p>
+        ${loudnessBlock(status.scan.loudness)}
+      </div>
+
+      <div class="panel">
         <h2>Darstellung</h2>
         <div class="setting-row">
           <div class="setting-label">Erscheinungsbild</div>
@@ -2250,6 +2257,22 @@ function qualityBlock(quality) {
           batch.running ? ` · wird gerade erzeugt (${fmt.number(batch.done)} von ${fmt.number(batch.total)})` : ''
         }</div>
       </div>
+    </div>`;
+}
+
+function loudnessBlock(measured) {
+  const chosen = loudnessPref.current();
+  const buttons = loudnessPref.LEVELS.map(
+    ({ value, label }) =>
+      `<button type="button" data-loudness-choice="${value}"${chosen === value ? ' class="active"' : ''}>${label}</button>`
+  ).join('');
+  const open = measured && measured.done < measured.total;
+  return `<div class="setting-row">
+      <div>
+        <div class="setting-label">Lautstärke anpassen</div>
+        ${open ? `<div class="setting-sub">${fmt.number(measured.done)} von ${fmt.number(measured.total)} Dateien gemessen</div>` : ''}
+      </div>
+      <div class="seg-switch" role="group" aria-label="Lautstärke anpassen">${buttons}</div>
     </div>`;
 }
 

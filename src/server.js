@@ -9,6 +9,7 @@ import { attachAuth, bootstrapAdmin, setupRequired } from './lib/auth.js';
 import { securityHeaders, rejectCrossSite } from './lib/security.js';
 import { scanOnStart } from './lib/scanner.js';
 import { probeFfmpeg } from './lib/transcode.js';
+import { workInBackground } from './lib/background.js';
 import { hwEncode } from './lib/media.js';
 import { unexpected } from './lib/errors.js';
 import { gzipJson } from './lib/compress.js';
@@ -146,5 +147,6 @@ app.listen(port, () => {
     );
     if (ready && hwEncode) console.log('Films are encoded on the GPU (VAAPI).');
     scanOnStart();
+    workInBackground();
   });
 });

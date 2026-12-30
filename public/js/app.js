@@ -14,6 +14,7 @@ import * as videoViews from './video-views.js';
 import * as statsView from './stats.js';
 import * as player from './player.js';
 import * as qualityPref from './quality.js';
+import * as loudnessPref from './loudness.js';
 import * as pendingRatings from './pending.js';
 import * as find from './find.js';
 import * as vlist from './vlist.js';
@@ -2279,6 +2280,8 @@ const el = {
   repeatBtn: document.getElementById('btn-repeat'),
   back15Btn: document.getElementById('btn-back15'),
   fwd15Btn: document.getElementById('btn-fwd15'),
+  speedBtn: document.getElementById('btn-speed'),
+  heardBtn: document.getElementById('btn-heard'),
   muteBtn: document.getElementById('btn-mute'),
   queueBtn: document.getElementById('btn-queue'),
   visualBtn: document.getElementById('btn-visualizer'),
@@ -2326,6 +2329,42 @@ el.prevBtn.addEventListener('click', () => player.previous());
 el.nextBtn.addEventListener('click', () => player.next(true));
 el.back15Btn.addEventListener('click', () => player.skipBy(-player.SKIP_SECONDS));
 el.fwd15Btn.addEventListener('click', () => player.skipBy(player.SKIP_SECONDS));
+
+const speedLabel = (value) => `${String(value).replace('.', ',')}×`;
+el.speedBtn.addEventListener('click', () => {
+  const box = el.speedBtn.getBoundingClientRect();
+  const now = player.speed();
+  contextMenu(box.left, box.top - 8, player.SPEEDS.map((value) => ({
+    label: speedLabel(value),
+    icon: value === now ? 'check' : 'blank',
+    onSelect: () => {
+      player.setSpeed(value);
+      el.speedBtn.textContent = speedLabel(value);
+    },
+  })), { above: true });
+});
+
+// Pages that show what has been heard, redrawn after the mark changed.
+const redrawSpoken = () => {
+  if (/^\/(podcasts|audiobooks|audiodramas)(\/|$)/.test(window.location.pathname)) render({ keep: true });
+};
+el.heardBtn.addEventListener('click', async () => {
+  const track = player.currentTrack();
+  el.heardBtn.disabled = true;
+  try {
+    const undo = await player.markHeard();
+    if (!undo) return;
+    redrawSpoken();
+    toast(`„${track.title}“ als gehört markiert`, '', {
+      label: 'Rückgängig',
+      onSelect: () => undo().then(redrawSpoken).catch((err) => toast(errorText(err), 'err')),
+    });
+  } catch (err) {
+    toast(errorText(err), 'err');
+  } finally {
+    el.heardBtn.disabled = false;
+  }
+});
 el.shuffleBtn.addEventListener('click', () => player.setShuffle(!player.state.shuffle));
 el.repeatBtn.addEventListener('click', () => player.cycleRepeat());
 el.muteBtn.addEventListener('click', () => player.toggleMute());
@@ -2937,6 +2976,9 @@ function renderPlayer(s) {
   el.nextBtn.hidden = spoken;
   el.back15Btn.hidden = !spoken;
   el.fwd15Btn.hidden = !spoken;
+  el.speedBtn.hidden = !spoken;
+  el.heardBtn.hidden = !spoken;
+  el.speedBtn.textContent = speedLabel(player.speed());
 
   if (track) {
     el.nowArt.innerHTML = art(track.cover, track.album || track.title);
@@ -3956,6 +3998,16 @@ document.addEventListener('click', (e) => {
   }
   player.reopenAtCurrentQuality();
   toast(`Qualität: ${qualityPref.labelOf(chosen)}`);
+});
+
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-loudness-choice]');
+  if (!button) return;
+  const chosen = loudnessPref.set(button.dataset.loudnessChoice);
+  document.querySelectorAll('[data-loudness-choice]').forEach((b) =>
+    b.classList.toggle('active', b.dataset.loudnessChoice === chosen)
+  );
+  player.relevel();
 });
 
 // Account menu

@@ -1565,6 +1565,8 @@ button.detail-art { display: block; padding: 0; border: none; cursor: zoom-in; }
 .transport { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .transport-buttons { display: flex; align-items: center; gap: 6px; }
 .transport-buttons .icon-btn { width: 36px; height: 36px; }
+.speed-btn { font-family: var(--font-mono); font-size: 0.82rem; font-weight: 600; letter-spacing: -0.03em; }
+.player.expanded .speed-btn { font-size: 0.95rem; }
 .play-btn {
   width: 42px; height: 42px; border-radius: 50%;
   background: var(--accent); color: var(--accent-ink);
@@ -1942,6 +1944,10 @@ button.lyric-line:focus-visible { outline: 2px solid var(--accent); outline-offs
   animation: toast-in 0.18s ease;
 }
 .toast.err { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+.toast button {
+  pointer-events: auto; margin-left: 14px; padding: 0; border: none; background: none;
+  color: var(--accent); font: inherit; font-weight: 650; cursor: pointer;
+}
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* ============================================================================

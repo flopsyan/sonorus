@@ -23,6 +23,9 @@ import db, {
 import { readChapters } from './chapters.js';
 import { readEpub, mimeOf } from './epub.js';
 import { isFfmpegReady, pregenerate, PROFILES } from './transcode.js';
+import { followMoves, followVideoMoves } from './moves.js';
+import { loudnessState } from './loudness.js';
+import { workInBackground } from './background.js';
 import { normalize, loosen, primaryArtist, isVarious } from './normalize.js';
 import { restoreReserved } from './reserved.js';
 import { parseReleaseDate, yearOf } from './dates.js';
@@ -90,6 +93,7 @@ function noteProblem(target, err) {
 export function scanState() {
   return {
     ...state,
+    loudness: loudnessState(),
     musicDir, podcastDir, audiobookDir, audiodramaDir, ebookDir, videoDir,
     movieDir: movieRoot(),
     showDir: showRoot(),
@@ -1062,13 +1066,32 @@ export async function runScan() {
     // the old interpretation alive forever - so read everything once.
     const force = getMeta('scanner_version') !== SCANNER_VERSION;
 
+    const moved = await followMoves(
+      [
+        { root: musicDir, files },
+        { root: podcastDir, files: episodes },
+        { root: audiobookDir, files: bookParts },
+        { root: audiodramaDir, files: dramaParts },
+      ],
+      ebooks,
+      unreadable,
+      {
+        describeFile,
+        describeEbook,
+        describeBook: (file) =>
+          describeAudiobookPart(file, file.startsWith(`${audiodramaDir}/`) ? audiodramaDir : audiobookDir),
+      }
+    );
+
+    await followVideoMoves(videoWork);
+
     const seen = new Set();
     const readAll = async (list, index) => {
       for (const file of list) {
         seen.add(file);
         try {
           const stat = await fsp.stat(file);
-          await index(file, stat, force);
+          await index(file, stat, force || moved.has(file));
         } catch (err) {
           state.failed += 1;
           console.warn(`Sonorus: could not read ${file}:`, err && err.message ? err.message : err);
@@ -1124,6 +1147,8 @@ export async function runScan() {
     await transcodeBatch();
 
     state.phase = 'done';
+    // Not awaited: the first run takes hours, and the scan is finished without it.
+    workInBackground();
   } catch (err) {
     state.phase = 'error';
     state.error = explainSystemError(err) || (err && err.message ? err.message : String(err));

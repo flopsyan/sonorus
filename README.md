@@ -20,13 +20,16 @@ Serien als [Android-TV-App](https://github.com/flopsyan/sonorus-androidtv).
 - **Songtexte** aus den Dateien oder einer `.lrc` daneben, zeilengenau
   mitlaufend, wenn sie Zeitmarken tragen.
 - **Podcasts, Hörbücher und Hörspiele** in eigenen Bibliotheken, mit gemerkter
-  Position und Kapiteln.
+  Position, Kapiteln und Tempo.
 - **E-Books** (EPUB) mit einer Leseansicht im Browser und in der App.
 - **Filme und Serien** im Ordneraufbau von Jellyfin, mit Weiterschauen und
   optional Beschreibungen, Besetzung und Bildern von TMDB. Was der Browser nicht
-  abspielen kann, wandelt der Server beim Abspielen um.
+  abspielen kann, wandelt der Server beim Abspielen um. Das Intro einer Serie
+  lässt sich überspringen.
 - **Mehrere Konten**: Die Bibliothek teilen sich alle, Playlists, Bewertungen
   und Verlauf gehören je einem Konto.
+- **Gleiche Lautstärke** für laute und leise Songs, pro Gerät auf Leise, Normal
+  oder Laut.
 - **Statistik** über die gehörte und gesehene Zeit.
 - **Kleinere Qualität** (Opus 128 kbps) für verlustfreie Dateien, pro Gerät
   wählbar.
@@ -133,7 +136,7 @@ MUSIC_DIR=/pfad/zur/musik npm start
 
 Braucht Node.js 20 oder neuer. Für Filme und Serien, Kapitel und die kleinere
 Qualität zusätzlich `ffmpeg` und `ffprobe` im `PATH`. Die Daten landen in
-`./data` (`DATA_DIR`).
+`./data` (`DATA_DIR`). Intros findet Sonorus nur mit `fpcalc` (Chromaprint).
 
 ## Sichern
 

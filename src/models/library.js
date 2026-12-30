@@ -44,6 +44,7 @@ export const TRACK_FIELDS = `
   -- every list in the app selects has no business carrying a text block per
   -- row. The words come from GET /api/tracks/:id/lyrics, one song at a time.
   (t.lyrics <> '') AS hasLyrics,
+  t.loudness, t.peak, al.loudness AS albumLoudness, al.peak AS albumPeak,
   t.missing_at AS missingAt, t.path AS path
 `;
 
@@ -132,6 +133,11 @@ export function shapeTrack(row) {
     // Enough to decide whether the lyrics button is worth showing, without
     // putting a text block into every row of every list.
     hasLyrics: !!row.hasLyrics,
+    // LUFS and dBTP, null until measured. The album's is for playing it in order.
+    loudness: row.loudness ?? null,
+    peak: row.peak ?? null,
+    albumLoudness: row.albumLoudness ?? null,
+    albumPeak: row.albumPeak ?? null,
     addedAt: row.addedAt,
   };
 }

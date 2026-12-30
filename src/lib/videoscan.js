@@ -242,7 +242,20 @@ const insertTitle = db.prepare(
   'INSERT INTO video_titles (kind, folder, title, year, tmdb_id) VALUES (?, ?, ?, ?, ?)'
 );
 const updateTitleName = db.prepare('UPDATE video_titles SET title = ?, year = ? WHERE id = ?');
-const selectVideo = db.prepare('SELECT id, size, mtime, streams FROM videos WHERE title_id = ? AND path = ?');
+// `t-` marks the pictures that came from TMDB; those from the folder stay.
+const forgetMatch = db.prepare(`
+  UPDATE video_titles SET tmdb_id = NULL, meta_at = '', poster = iif(poster LIKE 't-%', '', poster),
+         backdrop = iif(backdrop LIKE 't-%', '', backdrop), logo = iif(logo LIKE 't-%', '', logo)
+   WHERE id = ?`);
+const rereadSeasons = db.prepare("UPDATE video_seasons SET meta_at = '' WHERE title_id = ?");
+// The text and picture of the number an episode had before; its season is read again.
+const forgetEpisode = db.prepare(
+  "UPDATE videos SET overview = '', air_date = '', still = iif(still LIKE 't-%', '', still) WHERE id = ?"
+);
+const rereadSeason = db.prepare("UPDATE video_seasons SET meta_at = '' WHERE title_id = ? AND season = ?");
+const selectVideo = db.prepare(
+  'SELECT id, size, mtime, streams, season, episode FROM videos WHERE title_id = ? AND path = ?'
+);
 
 // Rows probed before subtitle tracks carried `sdh` are probed once more, or a
 // library that never changes would never learn which track is the CC one.
@@ -275,7 +288,15 @@ function titleRow(kind, folder, loose = false) {
     const id = Number(insertTitle.run(kind, folder, parsed.title, parsed.year, parsed.tmdbId).lastInsertRowid);
     return { row: selectTitle.get(kind, folder), id };
   }
-  if (row.title !== parsed.title || row.year !== parsed.year) updateTitleName.run(parsed.title, parsed.year, row.id);
+  if (row.title !== parsed.title || row.year !== parsed.year) {
+    updateTitleName.run(parsed.title, parsed.year, row.id);
+    // A renamed folder may name another film, so TMDB is asked again. The pictures go along.
+    if (!row.tmdb_locked) {
+      forgetMatch.run(row.id);
+      rereadSeasons.run(row.id);
+    }
+    row = selectTitle.get(kind, folder);
+  }
   if (parsed.tmdbId && !row.tmdb_locked && row.tmdb_id !== parsed.tmdbId) {
     db.prepare("UPDATE video_titles SET tmdb_id = ?, meta_at = '' WHERE id = ?").run(parsed.tmdbId, row.id);
   }
@@ -302,6 +323,10 @@ async function indexVideo(titleId, root, file, place, force, stats) {
   const mtime = Math.floor(st.mtimeMs);
   const known = selectVideo.get(titleId, rel);
   const subtitles = JSON.stringify(await subtitleFiles(file));
+  if (known && (known.season !== place.season || known.episode !== place.episode)) {
+    forgetEpisode.run(known.id);
+    rereadSeason.run(titleId, place.season);
+  }
 
   if (known && !force && known.size === size && known.mtime === mtime && !probedBeforeSdh(known.streams)) {
     db.prepare(

@@ -339,13 +339,24 @@ function trapFocus(root) {
   return () => document.removeEventListener('keydown', onKey);
 }
 
-export function toast(message, kind = '') {
+export function toast(message, kind = '', action = null) {
   const root = document.getElementById('toasts');
   const el = document.createElement('div');
   el.className = `toast${kind ? ` ${kind}` : ''}`;
   el.textContent = message;
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = action.label;
+    button.addEventListener('click', () => {
+      el.remove();
+      action.onSelect();
+    });
+    el.appendChild(button);
+  }
   root.appendChild(el);
-  setTimeout(() => el.remove(), 3600);
+  // Longer with a button: it has to be read, decided on and reached.
+  setTimeout(() => el.remove(), action ? 8000 : 3600);
 }
 
 // Artwork at full size. Deliberately not a modal: no chrome, no title bar - the
@@ -464,7 +475,7 @@ let openMenu = null;
 
 // `items` are { label, icon, danger, onSelect }, null draws a separator. On touch there is no
 // pointer to anchor to, so it becomes a full-width sheet from the bottom edge.
-export function contextMenu(x, y, items) {
+export function contextMenu(x, y, items, { above = false } = {}) {
   closeContextMenu();
 
   const sheet = isTouch();
@@ -492,7 +503,7 @@ export function contextMenu(x, y, items) {
   if (!sheet) {
     const rect = menu.getBoundingClientRect();
     const left = Math.min(x, window.innerWidth - rect.width - 8);
-    const top = Math.min(y, window.innerHeight - rect.height - 8);
+    const top = above ? y - rect.height : Math.min(y, window.innerHeight - rect.height - 8);
     menu.style.left = `${Math.max(8, left)}px`;
     menu.style.top = `${Math.max(8, top)}px`;
   }

@@ -423,6 +423,16 @@ addColumn('tracks', 'lyrics_from_lrc', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('albums', 'release_date', "TEXT NOT NULL DEFAULT ''");
 addColumn('tracks', 'release_date', "TEXT NOT NULL DEFAULT ''");
 
+// The sound of the file (see audiokey.js) and the size:mtime it was read at.
+addColumn('tracks', 'audio_key', "TEXT NOT NULL DEFAULT ''");
+addColumn('tracks', 'audio_src', "TEXT NOT NULL DEFAULT ''");
+// LUFS and dBTP, NULL until measured; loudness_key is the audio_key they belong to.
+addColumn('tracks', 'loudness', 'REAL');
+addColumn('tracks', 'peak', 'REAL');
+addColumn('tracks', 'loudness_key', "TEXT NOT NULL DEFAULT ''");
+addColumn('albums', 'loudness', 'REAL');
+addColumn('albums', 'peak', 'REAL');
+
 // Where a playlist sits in the sidebar: pinned to the top, and the order the
 // user dragged it into.
 addColumn('playlists', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
@@ -678,6 +688,12 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_video_plays_user ON video_plays(user_id, played_at DESC);
 `);
+
+// Intro and credits of an episode in seconds, NULL without; markers_key says for which file.
+addColumn('videos', 'intro_start', 'REAL');
+addColumn('videos', 'intro_end', 'REAL');
+addColumn('videos', 'credits_start', 'REAL');
+addColumn('videos', 'markers_key', "TEXT NOT NULL DEFAULT ''");
 
 // --- One-off data migrations ------------------------------------------------
 // Unlike the columns above, these rewrite rows, so they must not run twice. The
